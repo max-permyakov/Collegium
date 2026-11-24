@@ -2,6 +2,7 @@ using CollegePortal.Application.DTOs;
 using CollegePortal.Application.Services;
 using CollegePortal.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace CollegePortal.Infrastructure.Services;
@@ -14,18 +15,18 @@ public class RatingService : IRatingService
 
     private readonly CollegePortalDbContext _dbContext;
     private readonly IGradesProvider _gradesProvider;
-    private readonly IDiaryApiClient _diaryApiClient;
+    private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<RatingService> _logger;
 
     public RatingService(
         CollegePortalDbContext dbContext,
         IGradesProvider gradesProvider,
-        IDiaryApiClient diaryApiClient,
+        IServiceScopeFactory scopeFactory,
         ILogger<RatingService> logger)
     {
         _dbContext = dbContext;
         _gradesProvider = gradesProvider;
-        _diaryApiClient = diaryApiClient;
+        _scopeFactory = scopeFactory;
         _logger = logger;
     }
 
@@ -59,7 +60,7 @@ public class RatingService : IRatingService
             .AsNoTracking()
             .CountAsync(sp => sp.StudyGroupId == profile.StudyGroupId, ct);
 
-        var subjectName = string.IsNullOrWhiteSpace(subject) ? null : subject.Trim();
+        var subjectName = string.IsNullOrWhiteSpace(subject) ? null : NormalizeSubject(subject);
         var subjects = await GetOwnSubjectsAsync(profile.ExternalStudentId.Value, ct);
 
         var entries = subjectName == null
@@ -147,10 +148,17 @@ public class RatingService : IRatingService
             await semaphore.WaitAsync(ct);
             try
             {
-                var dashboard = await _diaryApiClient.GetDashboardForUserAsync(p.UserId, p.ExternalStudentId, ct);
+                // A diary fetch reads and writes the database (stored cookie,
+                // possible re-login, cookie persistence), and a DbContext cannot
+                // be used by several operations at once. Each parallel fetch gets
+                // its own scope so the request-scoped context stays untouched.
+                await using var scope = _scopeFactory.CreateAsyncScope();
+                var diaryClient = scope.ServiceProvider.GetRequiredService<IDiaryApiClient>();
+
+                var dashboard = await diaryClient.GetDashboardForUserAsync(p.UserId, p.ExternalStudentId, ct);
                 var match = dashboard?.FirstOrDefault(s =>
                     !string.IsNullOrWhiteSpace(s.Name) &&
-                    string.Equals(s.Name.Trim(), subjectName, StringComparison.OrdinalIgnoreCase));
+                    SubjectEquals(s.Name, subjectName));
                 if (match == null) return;
 
                 lock (results)
@@ -181,6 +189,15 @@ public class RatingService : IRatingService
             .ThenBy(e => e.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
+
+    // Subject names come from two different diary calls (own dashboard for the
+    // picker and per-participant dashboards for marks), so compare them after
+    // collapsing repeated whitespace and ignoring case.
+    private static bool SubjectEquals(string left, string right) =>
+        string.Equals(NormalizeSubject(left), NormalizeSubject(right), StringComparison.OrdinalIgnoreCase);
+
+    private static string NormalizeSubject(string value) =>
+        string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static string ResolveDisplayName(Participant p) =>
         string.IsNullOrWhiteSpace(p.DisplayName) ? "Студент" : p.DisplayName;
