@@ -1,5 +1,7 @@
 # College Portal
 
+[![Build and push images](https://github.com/max-permyakov/Collegium/actions/workflows/build-images.yml/badge.svg)](https://github.com/max-permyakov/Collegium/actions/workflows/build-images.yml)
+
 Веб-портал для студентов колледжа, объединяющий данные существующих информационных систем в едином интерфейсе.
 
 ## Технологический стек

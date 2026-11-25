@@ -1,4 +1,7 @@
-# syntax=docker/dockerfile:1
+# No "syntax=" directive on purpose: it forces BuildKit to pull the external
+# frontend image (docker/dockerfile:1) from Docker Hub before every build,
+# which stalls for minutes on slow/blocked registries. This file uses only
+# syntax supported by the frontend built into BuildKit.
 # ---- Build stage ----
 FROM node:22-alpine AS build
 WORKDIR /app
@@ -7,7 +10,13 @@ COPY package.json package-lock.json .npmrc ./
 # npm reads legacy-peer-deps from .npmrc; the flag is a safety net.
 # The lockfile resolves a peer conflict between eslint 10 and
 # eslint-plugin-react (which declares support up to eslint 9).
-RUN npm ci --legacy-peer-deps 
+#
+# The tarball cache lives in a BuildKit cache mount instead of a layer: when a
+# dependency changes, only the changed packages are downloaded again. Without
+# it every rebuild that invalidates this layer re-downloads all ~600 packages.
+# --no-audit/--no-fund drop two extra registry round-trips per install.
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --legacy-peer-deps --no-audit --no-fund
 
 COPY . .
 

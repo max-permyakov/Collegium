@@ -13,6 +13,11 @@ services:
     restart: unless-stopped
 
   api:
+    # Images are built by .github/workflows/build-images.yml and published to
+    # GHCR. `docker compose up -d` pulls them (no build on the server);
+    # `docker compose up -d --build` still builds locally for development.
+    # Pin a release with COLLEGIUM_API_IMAGE=ghcr.io/.../collegium-api:<sha>.
+    image: ${COLLEGIUM_API_IMAGE:-ghcr.io/max-permyakov/collegium-api:latest}
     build:
       context: .
       dockerfile: CollegePortal.Api/Dockerfile
@@ -62,6 +67,9 @@ services:
     restart: unless-stopped
 
   web:
+    # Published by CI as well; see the api service above for the pull/build
+    # behaviour and the COLLEGIUM_WEB_IMAGE override.
+    image: ${COLLEGIUM_WEB_IMAGE:-ghcr.io/max-permyakov/collegium-web:latest}
     build:
       context: ./college-portal-client
       dockerfile: Dockerfile

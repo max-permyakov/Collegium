@@ -1,4 +1,7 @@
-# syntax=docker/dockerfile:1
+# No "syntax=" directive on purpose: it forces BuildKit to pull the external
+# frontend image (docker/dockerfile:1) from Docker Hub before every build,
+# which stalls for minutes on slow/blocked registries. This file uses only
+# syntax supported by the frontend built into BuildKit.
 # ---- Build stage ----
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src

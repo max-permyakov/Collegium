@@ -55,15 +55,67 @@ cp .env.example .env
 
 ## 3. Сборка и запуск
 
+Образы `api` и `web` собираются в GitHub Actions
+(`.github/workflows/build-images.yml`) и публикуются в GHCR при каждом пуше в
+`main`. Серверу Docker Hub и npm-реестр не нужны — он только тянет готовые
+образы.
+
 ```bash
-# сборка образов и запуск стека (db + api + web)
-docker compose up -d --build
+# на сервере: скачать свежие образы и поднять стек
+docker compose pull
+docker compose up -d
 
 # логи (проверить, что миграции применились и админ создан)
 docker compose logs -f api
 ```
 
 Приложение будет доступно на `http://<host>:8080`.
+
+### Если пакет в GHCR приватный
+
+По умолчанию пакеты GHCR наследуют видимость репозитория. Для SSH-деплоя без
+интерактивного входа добавьте в `.env` токен с правом `read:packages`:
+
+```bash
+echo "$GHCR_TOKEN" | docker login ghcr.io -u <github-username> --password-stdin
+```
+
+### Сборка на сервере (без CI)
+
+`docker compose up -d --build` по-прежнему собирает образы локально — это
+нужно только если CI недоступен. Учтите: первый холодный `npm ci` скачивает
+~520 пакетов и на медленном канале занимает несколько минут. Повторные сборки
+быстрые: кеш npm лежит в BuildKit cache-mount (`/root/.npm`), а не в слое
+образа.
+
+Если реестр Docker Hub с сервера недоступен (таймауты на `auth.docker.io`),
+загрузите базовые образы с другой машины:
+
+```bash
+# там, где Docker Hub работает
+docker pull node:22-alpine
+docker pull nginx:1.27-alpine
+docker save node:22-alpine nginx:1.27-alpine -o base-images.tar
+
+# на сервере
+docker load -i base-images.tar
+docker compose build --pull=false
+docker compose up -d
+```
+
+### Откат на предыдущую версию
+
+CI тегирует каждый образ коротким SHA коммита. Чтобы откатиться, зафиксируйте
+теги в `.env` и перезапустите:
+
+```bash
+COLLEGIUM_API_IMAGE=ghcr.io/max-permyakov/collegium-api:a845e7c
+COLLEGIUM_WEB_IMAGE=ghcr.io/max-permyakov/collegium-web:a845e7c
+```
+
+```bash
+docker compose pull && docker compose up -d
+```
 
 Проверка:
 
@@ -91,7 +143,7 @@ curl -i http://localhost:8080/api/auth/me
    ```
 3. Откройте порты 80 и 443, затем запустите профиль `tls`:
    ```bash
-   docker compose --profile tls up -d --build
+   docker compose --profile tls up -d
    ```
    Caddy сам получит и будет продлевать сертификат Let's Encrypt.
    Готово: `https://portal.example.com`.
@@ -137,10 +189,15 @@ server {
 
 ```bash
 git pull
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
 
-Миграции применятся автоматически при старте `api`.
+Образы приходят из GHCR, поэтому сборки на сервере нет: обновление занимает
+секунды. Миграции применятся автоматически при старте `api`.
+
+Собрать на сервере (если CI недоступен или вы правили код локально):
+`docker compose up -d --build`.
 
 ## 6. Резервное копирование
 
