@@ -33,10 +33,12 @@ jobs:
           - name: web
             image: collegium-web
             context: ./college-portal-client
-            # `file` is resolved relative to `context`, not the repo root.
-            dockerfile: Dockerfile
-            build_args: |
-              VITE_API_URL=/api
+            # `file` is resolved relative to the workspace root, NOT to
+            # `context` (verified with buildx), so the full path is needed.
+            dockerfile: college-portal-client/Dockerfile
+            # Single-line on purpose: a block scalar (`|`) appends a trailing
+            # newline, which silently becomes part of the arg value.
+            build_args: VITE_API_URL=/api
 
     steps:
       - uses: actions/checkout@v4

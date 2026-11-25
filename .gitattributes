@@ -1,0 +1,7 @@
+# Files that must keep LF endings even on Windows checkouts.
+# A CRLF shebang or config parsed inside a Linux container fails at runtime,
+# and `core.autocrlf=true` would otherwise rewrite them on checkout.
+*.sh            text eol=lf
+*.conf          text eol=lf
+Dockerfile      text eol=lf
+*.Dockerfile    text eol=lf
