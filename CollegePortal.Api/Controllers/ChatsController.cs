@@ -128,6 +128,43 @@ public class ChatsController : ControllerBase
         return messages == null ? NotFound(new { message = "Чат не найден" }) : Ok(messages);
     }
 
+    /// <summary>
+    /// Attachments of one chat for the info panel: media, files, audio or links.
+    /// Returned newest first; the client groups them exactly as requested.
+    /// </summary>
+    [HttpGet("{id:guid}/attachments")]
+    public async Task<IActionResult> GetAttachments(
+        Guid id,
+        [FromQuery] string kind,
+        [FromQuery] int? limit,
+        CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+            return Unauthorized();
+
+        var messages = await _chatService.GetAttachmentsAsync(
+            id, userId.Value, kind, limit, User.IsInRole("Admin"), ct);
+        return messages == null ? NotFound(new { message = "Чат не найден" }) : Ok(messages);
+    }
+
+    /// <summary>In-chat message search: only messages of this conversation.</summary>
+    [HttpGet("{id:guid}/search")]
+    public async Task<IActionResult> SearchMessages(
+        Guid id,
+        [FromQuery] string? q,
+        [FromQuery] int? limit,
+        CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+            return Unauthorized();
+
+        var messages = await _chatService.SearchMessagesAsync(
+            id, userId.Value, q, limit, User.IsInRole("Admin"), ct);
+        return messages == null ? NotFound(new { message = "Чат не найден" }) : Ok(messages);
+    }
+
     [HttpPost("{id:guid}/messages")]
     public async Task<IActionResult> SendMessage(Guid id, [FromBody] SendChatMessageDto? dto, CancellationToken ct)
     {

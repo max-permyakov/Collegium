@@ -57,7 +57,20 @@ export interface ChatUploadDto {
 export interface ChatSearchResultDto {
   chats: ChatListItemDto[];
   users: ChatUserDto[];
+  /** Messages of the visible chats that contain the query text. */
+  messages: ChatMessageHitDto[];
 }
+
+/** A message found by the global search, together with its chat context. */
+export interface ChatMessageHitDto {
+  chatId: string;
+  chatKind: ChatKind;
+  otherUser: ChatUserDto;
+  message: ChatMessageDto;
+}
+
+/** Bucket of the conversation info panel. */
+export type ChatAttachmentKind = 'media' | 'files' | 'audio' | 'links';
 
 /** Header status of the direct conversation partner. */
 export interface ChatPresenceDto {

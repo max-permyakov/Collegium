@@ -42,6 +42,11 @@ public class ChatService : IChatService
     private const int DefaultMessagesLimit = 50;
     private const int MaxMessagesLimit = 500;
     private const int MaxSearchResults = 10;
+    private const int MaxMessageSearchResults = 25;
+    private const int DefaultAttachmentLimit = 200;
+    private const int MaxAttachmentLimit = 500;
+    private const int DefaultInChatSearchLimit = 50;
+    private const int MaxInChatSearchLimit = 100;
 
     private static readonly TimeSpan UploadTtl = TimeSpan.FromHours(24);
 
@@ -120,7 +125,7 @@ public class ChatService : IChatService
     {
         var q = (query ?? string.Empty).Trim();
         if (q.Length == 0)
-            return new ChatSearchResultDto([], []);
+            return new ChatSearchResultDto([], [], []);
 
         var lowered = q.ToLowerInvariant();
 
@@ -143,7 +148,81 @@ public class ChatService : IChatService
                 u.NicknameColor))
             .ToListAsync(ct);
 
-        return new ChatSearchResultDto(chats, users.ToArray());
+        // Message search is scoped to the visible chat list, so hidden chats and
+        // foreign conversations never leak through the search endpoint.
+        var messages = Array.Empty<ChatMessageHitDto>();
+        if (list.Length > 0)
+        {
+            var chatIds = list.Select(c => c.Id).ToArray();
+            var rows = await _dbContext.ChatMessages.AsNoTracking()
+                .Where(m => chatIds.Contains(m.ChatId))
+                .Where(m => m.DeletedAt == null && m.Text != null && m.Text.ToLower().Contains(lowered))
+                .OrderByDescending(m => m.Id)
+                .Take(MaxMessageSearchResults)
+                .Select(MessageDtoProjection)
+                .ToArrayAsync(ct);
+
+            var byId = list.ToDictionary(c => c.Id);
+            messages = rows
+                .Where(m => byId.ContainsKey(m.ChatId))
+                .Select(m =>
+                {
+                    var chat = byId[m.ChatId];
+                    return new ChatMessageHitDto(m.ChatId, chat.Kind, chat.OtherUser, m);
+                })
+                .ToArray();
+        }
+
+        return new ChatSearchResultDto(chats, users.ToArray(), messages);
+    }
+
+    public async Task<ChatMessageDto[]?> GetAttachmentsAsync(
+        Guid chatId,
+        Guid userId,
+        string kind,
+        int? limit = null,
+        bool isAdmin = false,
+        CancellationToken ct = default)
+    {
+        if (!await CanAccessChatAsync(chatId, userId, isAdmin, ct))
+            return null;
+
+        var take = Math.Clamp(limit ?? DefaultAttachmentLimit, 1, MaxAttachmentLimit);
+
+        var query = _dbContext.ChatMessages
+            .AsNoTracking()
+            .Where(m => m.ChatId == chatId && m.DeletedAt == null);
+
+        query = kind switch
+        {
+            "media" => query.Where(m =>
+                m.Kind == ChatMessageKind.VideoCircle ||
+                (m.Kind == ChatMessageKind.File &&
+                 m.ContentType != null &&
+                 (m.ContentType.StartsWith("image/") || m.ContentType.StartsWith("video/")))),
+            "files" => query.Where(m =>
+                m.Kind == ChatMessageKind.File &&
+                (m.ContentType == null ||
+                 (!m.ContentType.StartsWith("image/") &&
+                  !m.ContentType.StartsWith("video/") &&
+                  !m.ContentType.StartsWith("audio/")))),
+            "audio" => query.Where(m =>
+                m.Kind == ChatMessageKind.Voice ||
+                (m.Kind == ChatMessageKind.File &&
+                 m.ContentType != null &&
+                 m.ContentType.StartsWith("audio/"))),
+            "links" => query.Where(m =>
+                m.Kind == ChatMessageKind.Text &&
+                m.Text != null &&
+                (m.Text.Contains("http://") || m.Text.Contains("https://"))),
+            _ => query.Where(_ => false)
+        };
+
+        return await query
+            .OrderByDescending(m => m.Id)
+            .Take(take)
+            .Select(MessageDtoProjection)
+            .ToArrayAsync(ct);
     }
 
     public async Task<ChatDto?> GetAsync(Guid chatId, Guid userId, bool isAdmin = false, CancellationToken ct = default)
@@ -268,6 +347,38 @@ public class ChatService : IChatService
 
         Array.Reverse(messages);
         return messages;
+    }
+
+    public async Task<ChatMessageDto[]?> SearchMessagesAsync(
+        Guid chatId,
+        Guid userId,
+        string? query,
+        int? limit = null,
+        bool isAdmin = false,
+        CancellationToken ct = default)
+    {
+        if (!await CanAccessChatAsync(chatId, userId, isAdmin, ct))
+            return null;
+
+        var q = (query ?? string.Empty).Trim();
+        if (q.Length == 0)
+            return [];
+
+        var lowered = q.ToLowerInvariant();
+        var take = Math.Clamp(limit ?? DefaultInChatSearchLimit, 1, MaxInChatSearchLimit);
+
+        // Scoped to this chat only; deleted messages and attachments without a
+        // caption are never search hits.
+        return await _dbContext.ChatMessages
+            .AsNoTracking()
+            .Where(m => m.ChatId == chatId &&
+                        m.DeletedAt == null &&
+                        m.Text != null &&
+                        m.Text.ToLower().Contains(lowered))
+            .OrderByDescending(m => m.Id)
+            .Take(take)
+            .Select(MessageDtoProjection)
+            .ToArrayAsync(ct);
     }
 
     public async Task<ChatMessageResult> SendAsync(Guid chatId, Guid userId, SendChatMessageDto dto, bool isAdmin = false, CancellationToken ct = default)

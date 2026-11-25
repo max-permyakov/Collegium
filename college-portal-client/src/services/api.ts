@@ -1,5 +1,5 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
-import type { LoginRequest, ScheduleDay, WeekScheduleResponse, KkepikScheduleResponse, GradesResponse, PerformanceResponse, AnnouncementListItem, Announcement, CreateAnnouncementDto, UpdateAnnouncementDto, NewsCommentDto, AchievementDto, AssignmentListItem, Assignment, CreateAssignmentDto, UpdateAssignmentDto, User, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, PublicProfileDto, ClubListDto, ClubDetailDto, ClubMessageDto, CreateClubDto, UpdateClubDto, CollegeCatalog, CollegeScheduleSearchResult, CollegeTeacher, CollegeMapDto, BuildingDto, DisciplineDto, MapSearchResultDto, AuditoriumDto, CreateBuildingDto, UpdateBuildingDto, CreateAuditoriumDto, UpdateAuditoriumDto, Permission, AdminPermissionsDto, GroupRating, RatingParticipation, GameLeaderboard, GameScoreSubmission, AppNotification, AppNotificationType, NotificationPreference, ChatDto, ChatListItemDto, ChatMessageDto, ChatPresenceDto, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, DiaryCredentialsDto, ReferralSummaryDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, AdminReferralDashboardDto, AdminGrantCoinsResultDto } from '../types';
+import type { LoginRequest, ScheduleDay, WeekScheduleResponse, KkepikScheduleResponse, GradesResponse, PerformanceResponse, AnnouncementListItem, Announcement, CreateAnnouncementDto, UpdateAnnouncementDto, NewsCommentDto, AchievementDto, AssignmentListItem, Assignment, CreateAssignmentDto, UpdateAssignmentDto, User, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, PublicProfileDto, ClubListDto, ClubDetailDto, ClubMessageDto, CreateClubDto, UpdateClubDto, ClubSearchResultDto, CollegeCatalog, CollegeScheduleSearchResult, CollegeTeacher, CollegeMapDto, BuildingDto, DisciplineDto, MapSearchResultDto, AuditoriumDto, CreateBuildingDto, UpdateBuildingDto, CreateAuditoriumDto, UpdateAuditoriumDto, Permission, AdminPermissionsDto, GroupRating, RatingParticipation, GameLeaderboard, GameScoreSubmission, AppNotification, AppNotificationType, NotificationPreference, ChatDto, ChatListItemDto, ChatMessageDto, ChatPresenceDto, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatAttachmentKind, DiaryCredentialsDto, ReferralSummaryDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, AdminReferralDashboardDto, AdminGrantCoinsResultDto } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5221/api';
 
@@ -275,8 +275,19 @@ export const clubsApi = {
   leave: (id: string) => api.post(`/clubs/${id}/leave`),
   setLeader: (id: string, userId: string, isLeader: boolean) => api.post(`/clubs/${id}/members/${userId}/leader`, { isLeader }),
   removeMember: (id: string, userId: string) => api.delete(`/clubs/${id}/members/${userId}`),
-  getMessages: (id: string, params?: { after?: string; before?: string; latest?: number; limit?: number }) =>
+  getMessages: (id: string, params?: { after?: string; before?: string; latest?: number; limit?: number; around?: string }) =>
     api.get<ClubMessageDto[]>(`/clubs/${id}/messages`, { params }),
+  /** Clubs and club messages matching the query (only clubs the user may read). */
+  search: (query: string) =>
+    api.get<ClubSearchResultDto>('/clubs/search', { params: { q: query } }),
+  /** In-club message search: only messages of this club, newest first. */
+  searchMessages: (id: string, query: string, limit?: number) =>
+    api.get<ClubMessageDto[]>(`/clubs/${id}/search`, {
+      params: limit ? { q: query, limit } : { q: query },
+    }),
+  /** Club messages that contain external links, newest first. */
+  getLinks: (id: string, limit?: number) =>
+    api.get<ClubMessageDto[]>(`/clubs/${id}/links`, { params: limit ? { limit } : undefined }),
   postMessage: (id: string, text: string) => api.post<ClubMessageDto>(`/clubs/${id}/messages`, { text }),
   updateMessage: (messageId: string, text: string) => api.put<ClubMessageDto>(`/clubs/messages/${messageId}`, { text }),
   deleteMessage: (messageId: string) => api.delete(`/clubs/messages/${messageId}`),
@@ -328,6 +339,16 @@ export const chatsApi = {
     id: string,
     params?: { latest?: number; beforeSeq?: number; afterSeq?: number; limit?: number },
   ) => api.get<ChatMessageDto[]>(`/chats/${id}/messages`, { params }),
+  /** Media / files / audio / links of one chat for the info panel. */
+  getAttachments: (id: string, kind: ChatAttachmentKind, limit?: number) =>
+    api.get<ChatMessageDto[]>(`/chats/${id}/attachments`, {
+      params: limit ? { kind, limit } : { kind },
+    }),
+  /** In-chat message search: only messages of this conversation, newest first. */
+  searchMessages: (id: string, query: string, limit?: number) =>
+    api.get<ChatMessageDto[]>(`/chats/${id}/search`, {
+      params: limit ? { q: query, limit } : { q: query },
+    }),
   send: (id: string, data: { text?: string; uploadId?: string; durationMs?: number }) =>
     api.post<ChatMessageDto>(`/chats/${id}/messages`, data),
   upload: (

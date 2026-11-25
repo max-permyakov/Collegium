@@ -37,6 +37,19 @@ export interface ClubMessageDto {
   userNicknameColor?: string | null;
 }
 
+/** A club message matched by search, with enough club context to render it. */
+export interface ClubMessageHitDto {
+  clubId: string;
+  clubName: string;
+  hasAvatar: boolean;
+  message: ClubMessageDto;
+}
+
+export interface ClubSearchResultDto {
+  clubs: ClubListDto[];
+  messages: ClubMessageHitDto[];
+}
+
 export interface ClubDetailDto {
   id: string;
   name: string;

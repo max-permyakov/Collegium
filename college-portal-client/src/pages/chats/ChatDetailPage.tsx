@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { avatarUrl, chatsApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -7,9 +7,26 @@ import { Button } from '../../components/ui/Button';
 import { Avatar } from '../../components/ui/Avatar';
 import { KebabMenu, type KebabMenuItem } from '../../components/ui/KebabMenu';
 import { Lightbox } from '../../components/ui/Lightbox';
+import { Modal } from '../../components/ui/Modal';
+import {
+  CHAT_INFO_TABS,
+  InfoAudioList,
+  InfoFileList,
+  InfoLinkList,
+  InfoLoading,
+  InfoMediaGrid,
+  InfoTabBar,
+  type InfoItem,
+  type InfoItemActions,
+  type InfoTabId,
+} from '../../components/chat/InfoPanel';
+import { MessageSearchList, type MessageSearchHit } from '../../components/chat/MessageSearchList';
 import { useLongPressMenu } from '../../hooks/useLongPressMenu';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { formatMoscowDateTime } from '../../utils/datetime';
 import { formatDuration, formatFileSize } from '../../utils/file';
+import { extractLinks } from '../../utils/links';
+import { shortName } from '../../utils/names';
 import { CHAT_TEXT_LIMIT, MAX_MESSAGE_PARTS, splitMessageText } from '../../utils/text';
 import {
   RECORDING_LIMITS,
@@ -18,7 +35,7 @@ import {
   type RecordingKind,
   type RecordingSession,
 } from './recording';
-import type { ChatDto, ChatListItemDto, ChatMessageDto, ChatMessageKind, ChatPresenceDto } from '../../types/chats';
+import type { ChatAttachmentKind, ChatDto, ChatListItemDto, ChatMessageDto, ChatMessageKind, ChatPresenceDto } from '../../types/chats';
 import { FunLoader } from '../../components/ambient/FunLoader';
 import { CHATS } from '../../components/ambient/loadPhrases';
 import { Nickname } from '../../components/profile/Nickname';
@@ -259,6 +276,7 @@ const CircleBubble = memo(function CircleBubble({
   message,
   own,
   showReceipts,
+  highlighted,
   onDownload,
   onForward,
   onShare,
@@ -268,6 +286,7 @@ const CircleBubble = memo(function CircleBubble({
   message: ChatMessageDto;
   own: boolean;
   showReceipts: boolean;
+  highlighted?: boolean;
   onDownload: (messageId: number) => void;
   onForward: (message: ChatMessageDto) => void;
   onShare: (message: ChatMessageDto) => void;
@@ -342,7 +361,9 @@ const CircleBubble = memo(function CircleBubble({
     return (
       <div
         {...longPressHandlers}
-        className={`${idleSize} rounded-full bg-dark-card border border-dark-border flex flex-col items-center justify-center gap-2 px-3 text-center relative [-webkit-touch-callout:none]`}
+        className={`${idleSize} rounded-full bg-dark-card border border-dark-border flex flex-col items-center justify-center gap-2 px-3 text-center relative [-webkit-touch-callout:none] ${
+          highlighted ? 'ring-2 ring-amber-400/80' : ''
+        }`}
       >
         <div className="absolute top-1.5 right-1.5">
           <KebabMenu
@@ -368,7 +389,9 @@ const CircleBubble = memo(function CircleBubble({
     <div
       ref={containerRef}
       {...longPressHandlers}
-      className={`${playing ? 'relative z-10' : 'relative'} [-webkit-touch-callout:none]`}
+      className={`${playing ? 'relative z-10' : 'relative'} ${
+        highlighted ? 'rounded-full ring-2 ring-amber-400/80' : ''
+      } [-webkit-touch-callout:none]`}
     >
       <video
         ref={ref}
@@ -459,6 +482,8 @@ interface MessageBubbleProps {
   mine: boolean;
   /** Read receipts only make sense between two different people. */
   showReceipts: boolean;
+  /** Подсветка сообщения, к которому перешли из поиска или вложений. */
+  highlighted?: boolean;
   onImageClick: (src: string) => void;
   onDelete: (messageId: number) => void;
   onForward: (message: ChatMessageDto) => void;
@@ -472,6 +497,7 @@ const MessageBubble = memo(function MessageBubble({
   message,
   mine: own,
   showReceipts,
+  highlighted,
   onImageClick,
   onDelete,
   onForward,
@@ -485,11 +511,15 @@ const MessageBubble = memo(function MessageBubble({
   // Кружки живут вне «облачка»: это просто видео в круге с мета-плашкой.
   if (message.kind === 'VideoCircle') {
     return (
-      <div className={`flex ${own ? 'justify-end' : 'justify-start'}`}>
+      <div
+        data-message-id={message.id}
+        className={`flex ${own ? 'justify-end' : 'justify-start'} rounded-full transition-shadow`}
+      >
         <CircleBubble
           message={message}
           own={own}
           showReceipts={showReceipts}
+          highlighted={highlighted}
           onDownload={onDownload}
           onForward={onForward}
           onShare={onShare}
@@ -509,15 +539,15 @@ const MessageBubble = memo(function MessageBubble({
     : 'text-dark-textMuted/70 hover:text-dark-text hover:bg-dark-border/60';
 
   return (
-    <div className={`flex items-start ${own ? 'justify-end' : 'justify-start'}`}>
+    <div data-message-id={message.id} className={`flex items-start ${own ? 'justify-end' : 'justify-start'}`}>
       <div
         {...longPressHandlers}
         title={formatFullDate(message.createdAt)}
-        className={`relative max-w-[85%] sm:max-w-md rounded-2xl py-2 pl-3 pr-9 space-y-1 [-webkit-touch-callout:none] ${
+        className={`relative max-w-[85%] sm:max-w-md rounded-2xl py-2 pl-3 pr-9 space-y-1 [-webkit-touch-callout:none] transition-shadow ${
           own
             ? 'bg-primary-500 text-white rounded-br-md'
             : 'bg-dark-card border border-dark-border text-dark-text rounded-bl-md'
-        }`}
+        } ${highlighted ? 'ring-2 ring-amber-400/80' : ''}`}
       >
         {message.kind === 'Voice' && <VoiceBubble message={message} mine={own} />}
         {message.kind === 'File' && (
@@ -619,6 +649,7 @@ export function ChatConversation({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const goBack = useCallback(() => {
     if (onBack) onBack();
@@ -648,6 +679,16 @@ export function ChatConversation({
   const [editing, setEditing] = useState<ChatMessageDto | null>(null);
   /** Сообщение, для которого открыты варианты «Переслать». */
   const [forwardSource, setForwardSource] = useState<ChatMessageDto | null>(null);
+  /** Информация о чате: профиль, медиа, файлы, аудио и ссылки. */
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [infoTab, setInfoTab] = useState<InfoTabId>('profile');
+  /** Сообщение, к которому нужно прокрутить ленту после загрузки окна. */
+  const [pendingJumpId, setPendingJumpId] = useState<number | null>(null);
+  const [highlightId, setHighlightId] = useState<number | null>(null);
+  /** Поиск по сообщениям открытого чата (отдельно от глобального поиска). */
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearchQuery = useDebouncedValue(searchQuery.trim(), 300);
   /** Короткая зелёная плашка «Переслано / Скопировано». */
   const [flashMessage, setFlashMessage] = useState('');
   /** Показано приглашение drag & drop. */
@@ -768,6 +809,174 @@ export function ChatConversation({
 
   const messageList = messages ?? [];
 
+  /** Поиск по этому чату: сервер фильтрует только сообщения открытой переписки. */
+  const messageSearchQuery = useQuery<ChatMessageDto[]>({
+    queryKey: ['chat-message-search', chatId, debouncedSearchQuery],
+    queryFn: async () => (await chatsApi.searchMessages(chatId!, debouncedSearchQuery)).data,
+    enabled: searchOpen && Boolean(chatId) && debouncedSearchQuery.length > 0,
+    staleTime: 15_000,
+  });
+
+  const searchHits = useMemo<MessageSearchHit[]>(
+    () =>
+      (messageSearchQuery.data ?? []).map((message) => ({
+        key: String(message.id),
+        author: message.senderId === user?.id ? 'Вы' : shortName(message.senderName),
+        text: message.text ?? null,
+        createdAt: message.createdAt,
+      })),
+    [messageSearchQuery.data, user?.id],
+  );
+
+  const attachmentKind = infoTab === 'profile' ? null : (infoTab as ChatAttachmentKind);
+  const attachmentsQuery = useQuery<ChatMessageDto[]>({
+    queryKey: ['chat-attachments', chatId, attachmentKind],
+    queryFn: async () => (await chatsApi.getAttachments(chatId!, attachmentKind!, 300)).data,
+    enabled: infoOpen && Boolean(chatId) && attachmentKind !== null,
+    staleTime: 30_000,
+  });
+
+  const attachmentMessages = useMemo(() => attachmentsQuery.data ?? [], [attachmentsQuery.data]);
+
+  const infoItems = useMemo<InfoItem[]>(() => {
+    if (infoTab === 'links') {
+      return attachmentMessages.flatMap((message) =>
+        extractLinks(message.text).map((url, index) => ({
+          key: `${message.id}:${index}`,
+          messageId: String(message.id),
+          kind: 'link' as const,
+          url,
+          title: message.senderName,
+          createdAt: message.createdAt,
+          text: message.text,
+        })),
+      );
+    }
+
+    return attachmentMessages.map((message) => {
+      // Вкладка уже задаёт корзину, поэтому вид строки берём из неё, а не из
+      // типа сообщения: аудио-файл в «Аудио» должен быть плеером, а не файлом.
+      const kind: InfoItem['kind'] =
+        infoTab === 'media'
+          ? message.kind === 'VideoCircle' || message.contentType?.startsWith('video/')
+            ? 'video'
+            : 'image'
+          : infoTab === 'audio'
+            ? 'audio'
+            : infoTab === 'files'
+              ? 'file'
+              : 'link';
+
+      return {
+        key: String(message.id),
+        messageId: String(message.id),
+        kind,
+        url: chatsApi.fileUrl(message.id),
+        title:
+          message.fileName ??
+          (message.kind === 'Voice'
+            ? 'Голосовое сообщение'
+            : message.kind === 'VideoCircle'
+              ? 'Видеокружок'
+              : 'Файл'),
+        meta:
+          message.kind === 'Voice' || message.kind === 'VideoCircle'
+            ? formatDuration(message.durationMs)
+            : formatFileSize(message.sizeBytes),
+        createdAt: message.createdAt,
+        text: message.text,
+      };
+    });
+  }, [attachmentMessages, infoTab]);
+
+  /**
+   * Переход к конкретному сообщению: подгружаем окно вокруг него (даже если
+   * оно старше загруженной истории) и прокручиваем ленту к нему.
+   */
+  const jumpToMessage = useCallback(async (targetId: number) => {
+    if (!chatId) return;
+    setInfoOpen(false);
+    setHighlightId(null);
+    isAtBottomRef.current = false;
+    setAtBottom(false);
+
+    // Сообщение уже в ленте — достаточно прокрутки, без перезагрузки окна.
+    const cached = queryClient.getQueryData<ChatMessageDto[]>(['chat-messages', chatId]) ?? [];
+    if (cached.some((m) => m.id === targetId)) {
+      setPendingJumpId(targetId);
+      return;
+    }
+
+    setPendingJumpId(targetId);
+
+    try {
+      const [older, newer] = await Promise.all([
+        chatsApi.getMessages(chatId, { beforeSeq: targetId + 1, limit: PAGE_SIZE }),
+        chatsApi.getMessages(chatId, { afterSeq: targetId, limit: PAGE_SIZE }),
+      ]);
+      const map = new Map<number, ChatMessageDto>();
+      for (const m of older.data) map.set(m.id, m);
+      for (const m of newer.data) map.set(m.id, m);
+
+      // Сообщение могли удалить, пока пользователь шёл из поиска: не затираем
+      // загруженную историю пустым окном.
+      if (!map.has(targetId)) {
+        setPendingJumpId(null);
+        setError('Сообщение не найдено');
+        return;
+      }
+
+      queryClient.setQueryData<ChatMessageDto[]>(['chat-messages', chatId], (old) => {
+        // Неподтверждённые черновики не должны пропасть из ленты.
+        const drafts = (old ?? []).filter((m) => m.id < 0);
+        return [...map.values(), ...drafts].sort(byDisplayOrder);
+      });
+    } catch (err) {
+      setPendingJumpId(null);
+      setError(getError(err));
+    }
+  }, [chatId, queryClient]);
+
+  // Прокрутка к цели после того, как окно сообщений отрисовалось.
+  useEffect(() => {
+    if (pendingJumpId === null) return;
+    const container = chatContainerRef.current;
+    const target = container?.querySelector<HTMLElement>(`[data-message-id="${pendingJumpId}"]`);
+    if (!target) return;
+
+    target.scrollIntoView({ block: 'center' });
+    isAtBottomRef.current = false;
+    setAtBottom(false);
+    setPendingJumpId(null);
+    setHighlightId(pendingJumpId);
+  }, [pendingJumpId, messages]);
+
+  // Подсветка гаснет сама, чтобы лента вернулась к обычному виду.
+  useEffect(() => {
+    if (highlightId === null) return;
+    const timer = window.setTimeout(() => setHighlightId(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [highlightId]);
+
+  // Переход из поиска: /chats/{id}?message={id}. Параметр убираем из адреса,
+  // чтобы обновление страницы и кнопка «назад» не возвращали к тому же месту.
+  const jumpedParamRef = useRef<string | null>(null);
+  useEffect(() => {
+    const raw = searchParams.get('message');
+    if (!raw || !chatId || !chat) return;
+    if (jumpedParamRef.current === raw) return;
+
+    const targetId = Number(raw);
+    if (!Number.isInteger(targetId) || targetId <= 0) return;
+
+    jumpedParamRef.current = raw;
+    void jumpToMessage(targetId);
+
+    const next = new URLSearchParams(searchParams);
+    next.delete('message');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, chatId, chat, jumpToMessage, setSearchParams]);
+
   // Reset state when switching to another chat.
   useEffect(() => {
     setError('');
@@ -775,6 +984,12 @@ export function ChatConversation({
     setPendingSends([]);
     setEditing(null);
     setForwardSource(null);
+    setInfoOpen(false);
+    setInfoTab('profile');
+    setSearchOpen(false);
+    setSearchQuery('');
+    setPendingJumpId(null);
+    setHighlightId(null);
     reachedStartRef.current = false;
     readRequestedRef.current = false;
     lastFullSyncRef.current = 0;
@@ -947,6 +1162,36 @@ export function ChatConversation({
   const handleDownloadMessage = useCallback((messageId: number) => {
     window.location.assign(chatsApi.fileUrl(messageId, true));
   }, []);
+
+  /** Действия над вложениями во вкладках информации о чате. */
+  const infoActions: InfoItemActions = {
+    onOpen: (item) => {
+      if (!item.url) return;
+      if (item.kind === 'image') setPreviewImage(item.url);
+      else window.open(item.url, '_blank', 'noopener,noreferrer');
+    },
+    onDownload: (item) => {
+      window.location.assign(chatsApi.fileUrl(Number(item.messageId), true));
+    },
+    onForward: (item) => {
+      const message = attachmentMessages.find((m) => String(m.id) === item.messageId);
+      if (!message) return;
+      setInfoOpen(false);
+      setForwardSource(message);
+    },
+    onJump: (item) => {
+      void jumpToMessage(Number(item.messageId));
+    },
+    onCopyLink: async (item) => {
+      if (!item.url) return;
+      try {
+        await navigator.clipboard.writeText(item.url);
+        showFlash('Ссылка скопирована');
+      } catch {
+        setError('Не удалось скопировать ссылку');
+      }
+    },
+  };
 
   // Список чатов для выбора адресата пересылки (используем общий кеш списка).
   const { data: forwardChats } = useQuery<ChatListItemDto[]>({
@@ -1423,6 +1668,29 @@ export function ChatConversation({
           : 'Опишите проблему или задайте вопрос — поддержка ответит здесь.'
         : 'Сообщений пока нет. Напишите первым!';
 
+  const openInfo = (tab: InfoTabId = 'profile') => {
+    setInfoTab(tab);
+    setInfoOpen(true);
+    setSearchOpen(false);
+    setSearchQuery('');
+  };
+
+  const openSearch = () => {
+    setInfoOpen(false);
+    setSearchQuery('');
+    setSearchOpen(true);
+  };
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearchQuery('');
+  };
+
+  const handleSearchPick = (hit: MessageSearchHit) => {
+    closeSearch();
+    void jumpToMessage(Number(hit.key));
+  };
+
   return (
     <div
       className={`flex flex-col h-full min-w-0 min-h-0 overflow-hidden p-0 lg:p-3 xl:p-4 relative ${className ?? ''}`}
@@ -1467,46 +1735,116 @@ export function ChatConversation({
         >
           ←
         </Button>
-        {isSpecial ? (
-          <div className="flex items-center gap-3 min-w-0">
-            <span
-              className={`flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center ${
-                chat.kind === 'Saved' ? 'bg-amber-500/15 text-amber-400' : 'bg-sky-500/15 text-sky-400'
-              }`}
+        {searchOpen ? (
+          <div className="flex flex-1 items-center gap-2 min-w-0">
+            <input
+              autoFocus
+              type="search"
+              value={searchQuery}
+              maxLength={200}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') closeSearch();
+              }}
+              placeholder="Поиск в чате"
+              aria-label="Поиск в чате"
+              className="input !px-3 !py-1.5 text-sm"
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              className="p-2 shrink-0"
+              onClick={closeSearch}
+              aria-label="Закрыть поиск"
+              title="Закрыть поиск"
             >
-              {chat.kind === 'Saved' ? <SavedIcon className="w-5 h-5" /> : <SupportIcon className="w-5 h-5" />}
-            </span>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-dark-text truncate">{specialTitle}</p>
-              <p className="text-xs text-dark-textMuted truncate hidden sm:block">{specialHint}</p>
-            </div>
-          </div>
-        ) : adminView ? (
-          <div className="flex items-center gap-3 min-w-0">
-            <Avatar src={chat.otherUser.hasAvatar ? avatarUrl.user(chat.otherUser.id) : undefined} name={chat.otherUser.displayName} size="md" />
-            <div className="min-w-0">
-              <p className="text-sm font-semibold truncate">
-                <Nickname color={chat.otherUser.nicknameColor}>{chat.otherUser.displayName}</Nickname>
-              </p>
-              <p className="text-xs text-dark-textMuted truncate hidden sm:block">
-                {chat.otherUser.studyGroupName
-                  ? `${chat.otherUser.studyGroupName} · обращение в поддержку`
-                  : 'Обращение в поддержку'}
-              </p>
-            </div>
+              ✕
+            </Button>
           </div>
         ) : (
-          <Link to={`/users/${chat.otherUser.id}`} className="flex items-center gap-3 min-w-0 hover:opacity-80 transition-opacity">
-            <Avatar src={chat.otherUser.hasAvatar ? avatarUrl.user(chat.otherUser.id) : undefined} name={chat.otherUser.displayName} size="md" />
-            <div className="min-w-0">
-              <p className="text-sm font-semibold truncate">
-                <Nickname color={chat.otherUser.nicknameColor}>{chat.otherUser.displayName}</Nickname>
-              </p>
-              <p className="text-xs text-dark-textMuted truncate">{partnerStatusText ?? 'Перейти в профиль'}</p>
-            </div>
-          </Link>
+          <>
+            {isSpecial ? (
+              <button
+                type="button"
+                onClick={() => openInfo()}
+                className="flex items-center gap-3 min-w-0 flex-1 text-left hover:opacity-80 transition-opacity"
+                aria-label="Информация о чате"
+              >
+                <span
+                  className={`flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center ${
+                    chat.kind === 'Saved' ? 'bg-amber-500/15 text-amber-400' : 'bg-sky-500/15 text-sky-400'
+                  }`}
+                >
+                  {chat.kind === 'Saved' ? <SavedIcon className="w-5 h-5" /> : <SupportIcon className="w-5 h-5" />}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-dark-text truncate">{specialTitle}</span>
+                  <span className="block text-xs text-dark-textMuted truncate hidden sm:block">{specialHint}</span>
+                </span>
+              </button>
+            ) : adminView ? (
+              <button
+                type="button"
+                onClick={() => openInfo()}
+                className="flex items-center gap-3 min-w-0 flex-1 text-left hover:opacity-80 transition-opacity"
+                aria-label="Информация о чате"
+              >
+                <Avatar src={chat.otherUser.hasAvatar ? avatarUrl.user(chat.otherUser.id) : undefined} name={chat.otherUser.displayName} size="md" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold truncate">
+                    <Nickname color={chat.otherUser.nicknameColor}>{chat.otherUser.displayName}</Nickname>
+                  </span>
+                  <span className="block text-xs text-dark-textMuted truncate hidden sm:block">
+                    {chat.otherUser.studyGroupName
+                      ? `${chat.otherUser.studyGroupName} · обращение в поддержку`
+                      : 'Обращение в поддержку'}
+                  </span>
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openInfo()}
+                className="flex items-center gap-3 min-w-0 flex-1 text-left hover:opacity-80 transition-opacity"
+                aria-label="Информация о чате"
+              >
+                <Avatar src={chat.otherUser.hasAvatar ? avatarUrl.user(chat.otherUser.id) : undefined} name={chat.otherUser.displayName} size="md" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold truncate">
+                    <Nickname color={chat.otherUser.nicknameColor}>{chat.otherUser.displayName}</Nickname>
+                  </span>
+                  <span className="block text-xs text-dark-textMuted truncate">{partnerStatusText ?? 'Информация о чате'}</span>
+                </span>
+              </button>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="p-2 shrink-0"
+              onClick={openSearch}
+              aria-label="Поиск в чате"
+              title="Поиск в чате"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </Button>
+          </>
         )}
       </div>
+
+      {/* Поиск по сообщениям открытого чата */}
+      {searchOpen && (
+        <div className="max-h-[45%] overflow-y-auto overscroll-contain border-b border-dark-border bg-dark-card/40 px-1 py-2">
+          <MessageSearchList
+            hits={searchHits}
+            query={searchQuery}
+            loading={messageSearchQuery.isFetching || debouncedSearchQuery !== searchQuery.trim()}
+            onPick={handleSearchPick}
+            emptyText="В этом чате ничего не найдено"
+          />
+        </div>
+      )}
 
       {error && (
         <div className="mx-3 mt-2 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm flex items-center justify-between lg:mx-0">
@@ -1534,6 +1872,7 @@ export function ChatConversation({
             message={m}
             mine={mine(m, user?.id)}
             showReceipts={!isSpecial}
+            highlighted={m.id === highlightId}
             onImageClick={handleImageClick}
             onDelete={handleDeleteMessage}
             onForward={handleForwardMessage}
@@ -1773,6 +2112,71 @@ export function ChatConversation({
         <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm shadow-lg pointer-events-none">
           {flashMessage}
         </div>
+      )}
+
+      {/* Информация о чате: профиль + вложения и ссылки из всей истории */}
+      {infoOpen && (
+        <Modal
+          title={isSpecial ? specialTitle : chat.otherUser.displayName}
+          onClose={() => setInfoOpen(false)}
+          wide
+        >
+          <div className="space-y-4">
+            <InfoTabBar tabs={CHAT_INFO_TABS} active={infoTab} onChange={setInfoTab} />
+
+            {infoTab === 'profile' ? (
+              <div className="flex items-start gap-4">
+                {isSpecial ? (
+                  <span
+                    className={`flex-shrink-0 w-16 h-16 rounded-2xl flex items-center justify-center ${
+                      chat.kind === 'Saved' ? 'bg-amber-500/15 text-amber-400' : 'bg-sky-500/15 text-sky-400'
+                    }`}
+                  >
+                    {chat.kind === 'Saved' ? <SavedIcon className="w-7 h-7" /> : <SupportIcon className="w-7 h-7" />}
+                  </span>
+                ) : (
+                  <Avatar
+                    src={chat.otherUser.hasAvatar ? avatarUrl.user(chat.otherUser.id) : undefined}
+                    name={chat.otherUser.displayName}
+                    size="xl"
+                  />
+                )}
+                <div className="min-w-0 space-y-1.5">
+                  <p className="text-lg font-bold text-dark-text truncate">
+                    {isSpecial ? specialTitle : chat.otherUser.displayName}
+                  </p>
+                  {isSpecial ? (
+                    <p className="text-sm text-dark-textMuted">{specialHint}</p>
+                  ) : (
+                    <>
+                      {chat.otherUser.studyGroupName && (
+                        <p className="text-sm text-dark-textMuted">{chat.otherUser.studyGroupName}</p>
+                      )}
+                      <p className="text-sm text-dark-textMuted">{partnerStatusText ?? 'Не в сети'}</p>
+                      <Link
+                        to={`/users/${chat.otherUser.id}`}
+                        onClick={() => setInfoOpen(false)}
+                        className="inline-block text-sm text-primary-400 hover:underline"
+                      >
+                        Открыть профиль
+                      </Link>
+                    </>
+                  )}
+                </div>
+              </div>
+            ) : attachmentsQuery.isLoading ? (
+              <InfoLoading />
+            ) : infoTab === 'media' ? (
+              <InfoMediaGrid items={infoItems} actions={infoActions} />
+            ) : infoTab === 'files' ? (
+              <InfoFileList items={infoItems} actions={infoActions} />
+            ) : infoTab === 'audio' ? (
+              <InfoAudioList items={infoItems} actions={infoActions} />
+            ) : (
+              <InfoLinkList items={infoItems} actions={infoActions} />
+            )}
+          </div>
+        </Modal>
       )}
 
       <Lightbox src={previewImage} alt="Изображение" onClose={() => setPreviewImage(null)} />

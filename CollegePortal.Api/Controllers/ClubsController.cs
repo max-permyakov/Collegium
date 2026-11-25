@@ -31,6 +31,16 @@ public class ClubsController : ControllerBase
         return Ok(clubs);
     }
 
+    [HttpGet("search")]
+    public async Task<IActionResult> Search([FromQuery] string? q, CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+            return Unauthorized();
+
+        return Ok(await _clubService.SearchAsync(userId.Value, IsAdmin, q, ct));
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetClub(Guid id, [FromQuery] string? invite, CancellationToken ct)
     {
@@ -127,13 +137,43 @@ public class ClubsController : ControllerBase
     }
 
     [HttpGet("{id:guid}/messages")]
-    public async Task<IActionResult> GetMessages(Guid id, [FromQuery] string? after, [FromQuery] string? before, [FromQuery] int? latest, [FromQuery] int? limit, CancellationToken ct)
+    public async Task<IActionResult> GetMessages(Guid id, [FromQuery] string? after, [FromQuery] string? before, [FromQuery] int? latest, [FromQuery] int? limit, [FromQuery] Guid? around, CancellationToken ct)
     {
         var userId = GetCurrentUserId();
         if (!userId.HasValue)
             return Unauthorized();
 
-        var messages = await _clubService.GetMessagesAsync(id, userId.Value, IsAdmin, after, before, latest, limit, ct);
+        var messages = around.HasValue
+            ? await _clubService.GetMessagesAroundAsync(id, userId.Value, IsAdmin, around.Value, limit, ct)
+            : await _clubService.GetMessagesAsync(id, userId.Value, IsAdmin, after, before, latest, limit, ct);
+        return messages == null ? Forbid() : Ok(messages);
+    }
+
+    /// <summary>Club messages that contain external links (info panel tab).</summary>
+    [HttpGet("{id:guid}/links")]
+    public async Task<IActionResult> GetLinks(Guid id, [FromQuery] int? limit, CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+            return Unauthorized();
+
+        var messages = await _clubService.GetLinksAsync(id, userId.Value, IsAdmin, limit, ct);
+        return messages == null ? Forbid() : Ok(messages);
+    }
+
+    /// <summary>In-club message search: only messages of this club.</summary>
+    [HttpGet("{id:guid}/search")]
+    public async Task<IActionResult> SearchMessages(
+        Guid id,
+        [FromQuery] string? q,
+        [FromQuery] int? limit,
+        CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+            return Unauthorized();
+
+        var messages = await _clubService.SearchMessagesAsync(id, userId.Value, IsAdmin, q, limit, ct);
         return messages == null ? Forbid() : Ok(messages);
     }
 

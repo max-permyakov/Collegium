@@ -102,7 +102,13 @@ export function ChatsPage() {
   const searchQuery = useQuery({
     queryKey: ['chats', 'search', debouncedQuery],
     queryFn: async () => (await chatsApi.search(debouncedQuery)).data,
-    enabled: searchOpen && debouncedQuery.length > 0,
+    enabled: searchOpen && tab === 'chats' && debouncedQuery.length > 0,
+  });
+
+  const clubSearchQuery = useQuery({
+    queryKey: ['clubs', 'search', debouncedQuery],
+    queryFn: async () => (await clubsApi.search(debouncedQuery)).data,
+    enabled: searchOpen && tab === 'clubs' && debouncedQuery.length > 0,
   });
 
   const startChatMutation = useMutation({
@@ -214,9 +220,35 @@ export function ChatsPage() {
   const supportChat = chats.find((c) => c.kind === 'Support');
   const directChats = chats.filter((c) => c.kind === 'Direct');
   const search = searchQuery.data;
+  const clubSearch = clubSearchQuery.data;
   const hasQuery = debouncedQuery.length > 0;
 
-  const openChat = (id: string) => navigate(`/chats/${id}`);
+  const openChat = (id: string) => {
+    setSearchOpen(false);
+    setQuery('');
+    navigate(`/chats/${id}`);
+  };
+
+  /** Открывает чат и просит страницу прокрутить к найденному сообщению. */
+  const openChatAtMessage = (id: string, messageId: number) => {
+    setSearchOpen(false);
+    setQuery('');
+    navigate(`/chats/${id}?message=${messageId}`);
+  };
+
+  const openClub = (id: string) => {
+    sessionStorage.setItem(TAB_STORAGE_KEY, 'clubs');
+    setSearchOpen(false);
+    setQuery('');
+    navigate(`/chats/club/${id}`);
+  };
+
+  const openClubAtMessage = (id: string, messageId: string) => {
+    sessionStorage.setItem(TAB_STORAGE_KEY, 'clubs');
+    setSearchOpen(false);
+    setQuery('');
+    navigate(`/chats/club/${id}?message=${messageId}`);
+  };
 
   const openSpecial = (kind: Exclude<ChatKind, 'Direct'>) => {
     const existing = kind === 'Saved' ? savedChat : supportChat;
@@ -284,12 +316,12 @@ export function ChatsPage() {
             </button>
           ))}
         </div>
-        {tab === 'chats' ? (
+        <div className="flex items-center gap-0.5">
           <Button
             variant="ghost"
             size="sm"
             onClick={toggleSearch}
-            aria-label={searchOpen ? 'Закрыть поиск' : 'Поиск чатов и пользователей'}
+            aria-label={searchOpen ? 'Закрыть поиск' : 'Поиск по сообщениям'}
             title="Поиск"
             className="p-2"
           >
@@ -301,24 +333,25 @@ export function ChatsPage() {
               )}
             </svg>
           </Button>
-        ) : (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={openClubCreate}
-            aria-label={showClubCreate ? 'Отменить создание группы' : 'Создать группу'}
-            title="Создать группу"
-            className="p-2"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              {showClubCreate ? (
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              ) : (
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v14M5 12h14" />
-              )}
-            </svg>
-          </Button>
-        )}
+          {tab === 'clubs' && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={openClubCreate}
+              aria-label={showClubCreate ? 'Отменить создание группы' : 'Создать группу'}
+              title="Создать группу"
+              className="p-2"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                {showClubCreate ? (
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                ) : (
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v14M5 12h14" />
+                )}
+              </svg>
+            </Button>
+          )}
+        </div>
       </div>
 
       {tab === 'chats' && searchOpen && (
@@ -363,6 +396,53 @@ export function ChatsPage() {
               </div>
 
               <div className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-wide text-dark-textMuted">Сообщения</p>
+                {search && search.messages.length > 0 ? (
+                  search.messages.map((hit) => (
+                    <button
+                      key={`${hit.chatId}:${hit.message.id}`}
+                      type="button"
+                      onClick={() => openChatAtMessage(hit.chatId, hit.message.id)}
+                      className="w-full flex items-start gap-3 p-2 rounded-xl hover:bg-dark-border/60 transition-colors text-left"
+                    >
+                      {hit.chatKind === 'Saved' ? (
+                        <span className="flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center bg-amber-500/15 text-amber-400">
+                          <SavedIcon className="w-4 h-4" />
+                        </span>
+                      ) : hit.chatKind === 'Support' ? (
+                        <span className="flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center bg-sky-500/15 text-sky-400">
+                          <SupportIcon className="w-4 h-4" />
+                        </span>
+                      ) : (
+                        <Avatar
+                          src={hit.otherUser.hasAvatar ? avatarUrl.user(hit.otherUser.id) : undefined}
+                          name={hit.otherUser.displayName}
+                          size="sm"
+                        />
+                      )}
+                      <span className="flex-1 min-w-0">
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span className="text-sm font-medium text-dark-text truncate">
+                            {hit.chatKind === 'Saved'
+                              ? 'Избранное'
+                              : hit.chatKind === 'Support'
+                                ? 'Поддержка'
+                                : hit.otherUser.displayName}
+                          </span>
+                          <span className="text-[11px] text-dark-textMuted shrink-0">{itemTime(hit.message.createdAt)}</span>
+                        </span>
+                        <span className="block text-sm text-dark-textMuted line-clamp-2 break-words">
+                          {hit.message.text || hit.message.fileName || 'Вложение'}
+                        </span>
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <p className="text-sm text-dark-textMuted">Ничего не найдено</p>
+                )}
+              </div>
+
+              <div className="space-y-1">
                 <p className="text-xs font-semibold uppercase tracking-wide text-dark-textMuted">Пользователи</p>
                 {search && search.users.length > 0 ? (
                   search.users.reduce<ChatUserDto[]>((acc, u) => {
@@ -395,6 +475,86 @@ export function ChatsPage() {
           )}
           {!hasQuery && (
             <p className="text-sm text-dark-textMuted">Введите имя пользователя или текст сообщения</p>
+          )}
+        </div>
+      )}
+
+      {tab === 'clubs' && searchOpen && (
+        <div className="px-3 py-3 border-b border-dark-border space-y-3 max-h-[50%] overflow-y-auto overscroll-contain">
+          <Input
+            autoFocus
+            label="Поиск"
+            value={query}
+            maxLength={200}
+            placeholder="Название или сообщение..."
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {hasQuery && clubSearchQuery.isFetching && <p className="text-sm text-dark-textMuted">Поиск...</p>}
+          {hasQuery && !clubSearchQuery.isFetching && (
+            <>
+              <div className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-wide text-dark-textMuted">Кружки</p>
+                {clubSearch && clubSearch.clubs.length > 0 ? (
+                  clubSearch.clubs.map((club) => (
+                    <button
+                      key={club.id}
+                      type="button"
+                      onClick={() => openClub(club.id)}
+                      className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-dark-border/60 transition-colors text-left"
+                    >
+                      <Avatar
+                        src={club.hasAvatar ? avatarUrl.club(club.id) : undefined}
+                        name={club.name}
+                        size="md"
+                        className="rounded-2xl"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-dark-text truncate">{club.name}</p>
+                        {club.description && (
+                          <p className="text-xs text-dark-textMuted line-clamp-1">{club.description}</p>
+                        )}
+                      </div>
+                    </button>
+                  ))
+                ) : (
+                  <p className="text-sm text-dark-textMuted">Ничего не найдено</p>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-wide text-dark-textMuted">Сообщения</p>
+                {clubSearch && clubSearch.messages.length > 0 ? (
+                  clubSearch.messages.map((hit) => (
+                    <button
+                      key={`${hit.clubId}:${hit.message.id}`}
+                      type="button"
+                      onClick={() => openClubAtMessage(hit.clubId, hit.message.id)}
+                      className="w-full flex items-start gap-3 p-2 rounded-xl hover:bg-dark-border/60 transition-colors text-left"
+                    >
+                      <Avatar
+                        src={hit.hasAvatar ? avatarUrl.club(hit.clubId) : undefined}
+                        name={hit.clubName}
+                        size="sm"
+                        className="rounded-2xl"
+                      />
+                      <span className="flex-1 min-w-0">
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span className="text-sm font-medium text-dark-text truncate">{hit.clubName}</span>
+                          <span className="text-[11px] text-dark-textMuted shrink-0">{itemTime(hit.message.createdAt)}</span>
+                        </span>
+                        <span className="block text-xs text-dark-textMuted truncate">{hit.message.userName}</span>
+                        <span className="block text-sm text-dark-textMuted line-clamp-2 break-words">{hit.message.text}</span>
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <p className="text-sm text-dark-textMuted">Ничего не найдено</p>
+                )}
+              </div>
+            </>
+          )}
+          {!hasQuery && (
+            <p className="text-sm text-dark-textMuted">Введите название кружка или текст сообщения</p>
           )}
         </div>
       )}

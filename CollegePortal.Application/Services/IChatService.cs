@@ -11,6 +11,19 @@ public interface IChatService
     /// <summary>Existing chats and users whose display name matches the query, capped lists.</summary>
     Task<ChatSearchResultDto> SearchAsync(Guid userId, string? query, CancellationToken ct = default);
 
+    /// <summary>
+    /// Attachment messages of one chat grouped by the info-panel bucket:
+    /// media (images/videos/circles), files, audio and links.
+    /// Null when the chat is missing or foreign.
+    /// </summary>
+    Task<ChatMessageDto[]?> GetAttachmentsAsync(
+        Guid chatId,
+        Guid userId,
+        string kind,
+        int? limit = null,
+        bool isAdmin = false,
+        CancellationToken ct = default);
+
     /// <summary>Chat header payload; null when the chat does not exist or is foreign.</summary>
     Task<ChatDto?> GetAsync(Guid chatId, Guid userId, bool isAdmin = false, CancellationToken ct = default);
 
@@ -34,6 +47,18 @@ public interface IChatService
         int? latest = null,
         long? beforeSeq = null,
         long? afterSeq = null,
+        int? limit = null,
+        bool isAdmin = false,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// In-chat message search: messages of this chat only, newest first.
+    /// Null means the chat is missing or foreign; empty array means no matches.
+    /// </summary>
+    Task<ChatMessageDto[]?> SearchMessagesAsync(
+        Guid chatId,
+        Guid userId,
+        string? query,
         int? limit = null,
         bool isAdmin = false,
         CancellationToken ct = default);

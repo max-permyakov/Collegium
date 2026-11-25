@@ -10,8 +10,20 @@ import { Avatar } from '../../components/ui/Avatar';
 import { KebabMenu } from '../../components/ui/KebabMenu';
 import { Modal } from '../../components/ui/Modal';
 import { Lightbox } from '../../components/ui/Lightbox';
+import {
+  CLUB_INFO_TABS,
+  InfoLinkList,
+  InfoLoading,
+  InfoTabBar,
+  type InfoItem,
+  type InfoItemActions,
+  type InfoTabId,
+} from '../../components/chat/InfoPanel';
+import { MessageSearchList, type MessageSearchHit } from '../../components/chat/MessageSearchList';
 import { useLongPressMenu } from '../../hooks/useLongPressMenu';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { formatMoscowDateTime } from '../../utils/datetime';
+import { extractLinks } from '../../utils/links';
 import { notifyFailure, notifySuccess } from '../../utils/notify';
 import { shortName } from '../../utils/names';
 import { fileToAvatarDataUrl } from '../../utils/image';
@@ -48,6 +60,8 @@ interface MessageRowProps {
   avatar?: string;
   canManage: boolean;
   currentUserId?: string;
+  /** Подсветка сообщения, к которому перешли из поиска или вкладки «Ссылки». */
+  highlighted?: boolean;
   onDelete: (messageId: string) => void;
   onEdit: (messageId: string, text: string) => void;
   onAvatarClick: (src: string) => void;
@@ -58,6 +72,7 @@ const MessageRow = memo(function MessageRow({
   avatar,
   canManage,
   currentUserId,
+  highlighted,
   onDelete,
   onEdit,
   onAvatarClick,
@@ -92,7 +107,12 @@ const MessageRow = memo(function MessageRow({
   };
 
   return (
-    <div className="flex items-start gap-2 group">
+    <div
+      data-message-id={message.id}
+      className={`flex items-start gap-2 group rounded-xl transition-colors ${
+        highlighted ? 'bg-amber-400/10 ring-1 ring-amber-400/50 px-2 -mx-2' : ''
+      }`}
+    >
       <Avatar
         src={avatar}
         name={message.userName}
@@ -151,7 +171,7 @@ const MessageRow = memo(function MessageRow({
  */
 export function ClubDetailPage() {
   const { clubId } = useParams<{ clubId: string }>();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const invite = searchParams.get('invite') ?? undefined;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -161,6 +181,14 @@ export function ClubDetailPage() {
   const [messageText, setMessageText] = useState('');
   const composerTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [infoTab, setInfoTab] = useState<InfoTabId>('profile');
+  /** Сообщение, к которому нужно прокрутить ленту после загрузки окна. */
+  const [pendingJumpId, setPendingJumpId] = useState<string | null>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  /** Поиск по сообщениям открытого кружка (отдельно от глобального поиска). */
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearchQuery = useDebouncedValue(searchQuery.trim(), 300);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<UpdateClubDto | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
@@ -215,9 +243,176 @@ export function ClubDetailPage() {
     refetchInterval: canSeeChat ? 5000 : false,
   });
 
+  const linksQuery = useQuery<ClubMessageDto[]>({
+    queryKey: ['club-links', clubId],
+    queryFn: async () => (await clubsApi.getLinks(clubId!, 300)).data,
+    enabled: infoOpen && infoTab === 'links' && canSeeChat,
+    staleTime: 30_000,
+  });
+
+  /** Поиск по этому кружку: сервер фильтрует только сообщения открытой группы. */
+  const messageSearchQuery = useQuery<ClubMessageDto[]>({
+    queryKey: ['club-message-search', clubId, debouncedSearchQuery],
+    queryFn: async () => (await clubsApi.searchMessages(clubId!, debouncedSearchQuery)).data,
+    enabled: searchOpen && Boolean(clubId) && canSeeChat && debouncedSearchQuery.length > 0,
+    staleTime: 15_000,
+  });
+
+  const searchHits = useMemo<MessageSearchHit[]>(
+    () =>
+      (messageSearchQuery.data ?? []).map((message) => ({
+        key: message.id,
+        author: message.userId === user?.id ? 'Вы' : shortName(message.userName),
+        text: message.text,
+        createdAt: message.createdAt,
+      })),
+    [messageSearchQuery.data, user?.id],
+  );
+
+  const linkItems = useMemo<InfoItem[]>(
+    () =>
+      (linksQuery.data ?? []).flatMap((message) =>
+        extractLinks(message.text).map((url, index) => ({
+          key: `${message.id}:${index}`,
+          messageId: message.id,
+          kind: 'link' as const,
+          url,
+          title: shortName(message.userName),
+          createdAt: message.createdAt,
+          text: message.text,
+        })),
+      ),
+    [linksQuery.data],
+  );
+
+  /**
+   * Переход к сообщению из поиска или вкладки «Ссылки»: подгружаем окно
+   * вокруг него и прокручиваем ленту к нужной строке.
+   */
+  const jumpToMessage = useCallback(async (messageId: string) => {
+    if (!clubId) return;
+    setInfoOpen(false);
+    setHighlightId(null);
+    isAtBottomRef.current = false;
+
+    // Сообщение уже в ленте — достаточно прокрутки, без перезагрузки окна.
+    const cached = queryClient.getQueryData<ClubMessageDto[]>(['club-messages', clubId]) ?? [];
+    if (cached.some((m) => m.id === messageId)) {
+      setPendingJumpId(messageId);
+      return;
+    }
+
+    setPendingJumpId(messageId);
+
+    try {
+      const around = (await clubsApi.getMessages(clubId, { around: messageId, limit: MESSAGE_PAGE_SIZE })).data;
+      const anchor = around.find((m) => m.id === messageId);
+
+      // Сообщение могли удалить, пока пользователь шёл из поиска: не затираем
+      // загруженную ленту пустым окном.
+      if (!anchor) {
+        setPendingJumpId(null);
+        setError('Сообщение не найдено');
+        return;
+      }
+
+      const after = (await clubsApi.getMessages(clubId, { after: anchor.createdAt, limit: MESSAGE_PAGE_SIZE })).data;
+
+      queryClient.setQueryData<ClubMessageDto[]>(['club-messages', clubId], () => {
+        const map = new Map<string, ClubMessageDto>();
+        for (const m of around) map.set(m.id, m);
+        for (const m of after) map.set(m.id, m);
+        return [...map.values()];
+      });
+    } catch (err) {
+      setPendingJumpId(null);
+      setError(getError(err));
+    }
+  }, [clubId, queryClient]);
+
+  useEffect(() => {
+    if (!pendingJumpId) return;
+    const container = chatContainerRef.current;
+    const target = container?.querySelector<HTMLElement>(`[data-message-id="${pendingJumpId}"]`);
+    if (!target) return;
+
+    target.scrollIntoView({ block: 'center' });
+    isAtBottomRef.current = false;
+    setPendingJumpId(null);
+    setHighlightId(pendingJumpId);
+  }, [pendingJumpId, messages]);
+
+  useEffect(() => {
+    if (!highlightId) return;
+    const timer = window.setTimeout(() => setHighlightId(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [highlightId]);
+
+  // Переход из поиска: /chats/club/{id}?message={id}. Параметр убираем из
+  // адреса, сохраняя приглашение.
+  const jumpedParamRef = useRef<string | null>(null);
+  useEffect(() => {
+    const raw = searchParams.get('message');
+    if (!raw || !clubId || !club) return;
+    if (jumpedParamRef.current === raw) return;
+
+    jumpedParamRef.current = raw;
+    void jumpToMessage(raw);
+
+    const next = new URLSearchParams(searchParams);
+    next.delete('message');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, clubId, club, jumpToMessage, setSearchParams]);
+
+  const linkActions: InfoItemActions = {
+    onJump: (item) => {
+      void jumpToMessage(item.messageId);
+    },
+    onCopyLink: async (item) => {
+      if (!item.url) return;
+      try {
+        await navigator.clipboard.writeText(item.url);
+        notifySuccess('Ссылка скопирована');
+      } catch (err) {
+        notifyFailure(err, 'Не удалось скопировать ссылку');
+      }
+    },
+  };
+
+  const openInfo = (tab: InfoTabId = 'profile') => {
+    setInfoTab(tab);
+    setInfoOpen(true);
+    setSearchOpen(false);
+    setSearchQuery('');
+  };
+
+  const openSearch = () => {
+    setInfoOpen(false);
+    setSearchQuery('');
+    setSearchOpen(true);
+  };
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setSearchQuery('');
+  };
+
+  const handleSearchPick = (hit: MessageSearchHit) => {
+    closeSearch();
+    void jumpToMessage(hit.key);
+  };
+
   useEffect(() => {
     if (club) setForm(toForm(club));
   }, [club]);
+
+  // Смена кружка: закрываем поиск, чтобы запрос не утёк в другую группу.
+  useEffect(() => {
+    setSearchOpen(false);
+    setSearchQuery('');
+    setHighlightId(null);
+    setPendingJumpId(null);
+  }, [clubId]);
 
   const invalidateClub = () => {
     queryClient.invalidateQueries({ queryKey: ['club', clubId] });
@@ -491,56 +686,113 @@ export function ClubDetailPage() {
         >
           ←
         </Button>
-        <button
-          type="button"
-          onClick={() => setInfoOpen(true)}
-          className="flex items-center gap-3 min-w-0 flex-1 hover:opacity-80 transition-opacity text-left"
-          aria-label="Информация о группе"
-        >
-          <Avatar
-            src={club.avatarDataUrl || undefined}
-            name={club.name}
-            size="md"
-            className="rounded-2xl"
-          />
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <p className="text-sm font-semibold text-dark-text truncate">{club.name}</p>
-              {club.isPinned && (
-                <svg className="w-3.5 h-3.5 shrink-0 text-dark-textMuted" fill="currentColor" viewBox="0 0 24 24" aria-label="Закреплённый кружок">
-                  <title>Закреплён</title>
-                  <path d="M16 3l5 5-2.5 1L15 12l-1 6-2-2-4.5 4.5L6 19l4.5-4.5-2-2 6-1L18 8z" />
-                </svg>
-              )}
-            </div>
-            <p className="text-xs text-dark-textMuted truncate">{headerSubtitle}</p>
+        {searchOpen ? (
+          <div className="flex flex-1 items-center gap-2 min-w-0">
+            <input
+              autoFocus
+              type="search"
+              value={searchQuery}
+              maxLength={200}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') closeSearch();
+              }}
+              placeholder="Поиск в кружке"
+              aria-label="Поиск в кружке"
+              className="input !px-3 !py-1.5 text-sm"
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              className="p-2 shrink-0"
+              onClick={closeSearch}
+              aria-label="Закрыть поиск"
+              title="Закрыть поиск"
+            >
+              ✕
+            </Button>
           </div>
-        </button>
-        {!club.isMember && club.canJoin && (
-          <Button size="sm" variant="secondary" loading={joinMutation.isPending} onClick={() => joinMutation.mutate()}>
-            Вступить
-          </Button>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => openInfo()}
+              className="flex items-center gap-3 min-w-0 flex-1 hover:opacity-80 transition-opacity text-left"
+              aria-label="Информация о группе"
+            >
+              <Avatar
+                src={club.avatarDataUrl || undefined}
+                name={club.name}
+                size="md"
+                className="rounded-2xl"
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <p className="text-sm font-semibold text-dark-text truncate">{club.name}</p>
+                  {club.isPinned && (
+                    <svg className="w-3.5 h-3.5 shrink-0 text-dark-textMuted" fill="currentColor" viewBox="0 0 24 24" aria-label="Закреплённый кружок">
+                      <title>Закреплён</title>
+                      <path d="M16 3l5 5-2.5 1L15 12l-1 6-2-2-4.5 4.5L6 19l4.5-4.5-2-2 6-1L18 8z" />
+                    </svg>
+                  )}
+                </div>
+                <p className="text-xs text-dark-textMuted truncate">{headerSubtitle}</p>
+              </div>
+            </button>
+            {!club.isMember && club.canJoin && (
+              <Button size="sm" variant="secondary" loading={joinMutation.isPending} onClick={() => joinMutation.mutate()}>
+                Вступить
+              </Button>
+            )}
+            {canSeeChat && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="p-2 shrink-0"
+                onClick={openSearch}
+                aria-label="Поиск в кружке"
+                title="Поиск в кружке"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+              </Button>
+            )}
+            <KebabMenu
+              ariaLabel="Меню группы"
+              items={[
+                { label: 'Информация', onClick: () => openInfo() },
+                ...(inviteLink ? [{ label: 'Скопировать ссылку-приглашение', onClick: () => void copyInvite() }] : []),
+                ...(club.isMember && club.ownerId !== user?.id
+                  ? [{ label: 'Покинуть группу', onClick: () => leaveMutation.mutate() }]
+                  : []),
+                ...(club.canManage
+                  ? [
+                      { label: 'Редактировать', onClick: () => { setForm(toForm(club)); setEditing(true); } },
+                      { label: club.isPinned ? 'Открепить сверху' : 'Закрепить сверху', onClick: () => pinMutation.mutate(!club.isPinned) },
+                    ]
+                  : []),
+                ...((club.ownerId === user?.id || user?.role === 'Admin')
+                  ? [{ label: 'Удалить группу', danger: true, onClick: () => { if (confirm('Удалить группу со всеми сообщениями?')) deleteMutation.mutate(); } }]
+                  : []),
+              ]}
+            />
+          </>
         )}
-        <KebabMenu
-          ariaLabel="Меню группы"
-          items={[
-            { label: 'Информация', onClick: () => setInfoOpen(true) },
-            ...(inviteLink ? [{ label: 'Скопировать ссылку-приглашение', onClick: () => void copyInvite() }] : []),
-            ...(club.isMember && club.ownerId !== user?.id
-              ? [{ label: 'Покинуть группу', onClick: () => leaveMutation.mutate() }]
-              : []),
-            ...(club.canManage
-              ? [
-                  { label: 'Редактировать', onClick: () => { setForm(toForm(club)); setEditing(true); } },
-                  { label: club.isPinned ? 'Открепить сверху' : 'Закрепить сверху', onClick: () => pinMutation.mutate(!club.isPinned) },
-                ]
-              : []),
-            ...((club.ownerId === user?.id || user?.role === 'Admin')
-              ? [{ label: 'Удалить группу', danger: true, onClick: () => { if (confirm('Удалить группу со всеми сообщениями?')) deleteMutation.mutate(); } }]
-              : []),
-          ]}
-        />
       </div>
+
+      {/* Поиск по сообщениям открытого кружка */}
+      {searchOpen && canSeeChat && (
+        <div className="max-h-[45%] overflow-y-auto overscroll-contain border-b border-dark-border bg-dark-card/40 px-1 py-2">
+          <MessageSearchList
+            hits={searchHits}
+            query={searchQuery}
+            loading={messageSearchQuery.isFetching || debouncedSearchQuery !== searchQuery.trim()}
+            onPick={handleSearchPick}
+            emptyText="В этом кружке ничего не найдено"
+          />
+        </div>
+      )}
 
       {/* Неявные ошибки, связанные с чатом (права, сеть) */}
       {error && (
@@ -576,6 +828,7 @@ export function ClubDetailPage() {
                   avatar={memberAvatars.get(m.userId)}
                   canManage={club.canManage}
                   currentUserId={user?.id}
+                  highlighted={m.id === highlightId}
                   onDelete={handleDeleteMessage}
                   onEdit={handleEditMessage}
                   onAvatarClick={handleAvatarClick}
@@ -664,92 +917,104 @@ export function ClubDetailPage() {
         </div>
       )}
 
-      {/* Информация и участники */}
+      {/* Информация, участники и ссылки */}
       {infoOpen && (
-        <Modal title="О группе" onClose={() => setInfoOpen(false)}>
+        <Modal title="О группе" onClose={() => setInfoOpen(false)} wide>
           <div className="space-y-4">
-            <div className="flex items-start gap-4">
-              <Avatar
-                src={club.avatarDataUrl || undefined}
-                name={club.name}
-                size="xl"
-                className="rounded-2xl w-20 h-20"
-                onImageClick={() => club.avatarDataUrl && setPreviewImage(club.avatarDataUrl)}
-              />
-              <div className="min-w-0 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-lg font-bold text-dark-text">{club.name}</p>
-                  <Badge variant={club.isPrivate ? 'warning' : 'success'}>{club.isPrivate ? 'Приватная' : 'Публичная'}</Badge>
-                  {club.joinByLink && <Badge variant="info">По ссылке</Badge>}
-                </div>
-                <p className="text-sm text-dark-textMuted">
-                  Глава: <Link to={`/users/${club.ownerId}`} className="text-dark-text hover:text-primary-400">{shortName(club.ownerName)}</Link>
-                </p>
-                {club.description && <p className="text-sm text-dark-text whitespace-pre-wrap break-words">{club.description}</p>}
-              </div>
-            </div>
+            <InfoTabBar tabs={CLUB_INFO_TABS} active={infoTab} onChange={setInfoTab} />
 
-            <div className="border-t border-dark-border pt-3">
-              <p className="text-sm font-semibold text-dark-text mb-2">Участники ({club.memberCount})</p>
-              <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
-                {club.members.map((m) => (
-                  <div key={m.userId} className="flex items-center gap-3">
-                    <Avatar
-                      src={m.hasAvatar ? avatarUrl.user(m.userId) : undefined}
-                      name={m.displayName}
-                      size="sm"
-                      onImageClick={() => m.hasAvatar && setPreviewImage(avatarUrl.user(m.userId))}
-                    />
-                    <div className="flex-1 min-w-0">
-                      <Link to={`/users/${m.userId}`} className="block text-sm truncate hover:text-primary-400">
-                        <Nickname color={m.nicknameColor}>{shortName(m.displayName)}</Nickname>
-                      </Link>
-                      {m.isLeader && <span className="text-xs text-primary-400">Глава</span>}
+            {infoTab === 'links' ? (
+              linksQuery.isLoading ? (
+                <InfoLoading />
+              ) : (
+                <InfoLinkList items={linkItems} actions={linkActions} />
+              )
+            ) : (
+              <>
+                <div className="flex items-start gap-4">
+                  <Avatar
+                    src={club.avatarDataUrl || undefined}
+                    name={club.name}
+                    size="xl"
+                    className="rounded-2xl w-20 h-20"
+                    onImageClick={() => club.avatarDataUrl && setPreviewImage(club.avatarDataUrl)}
+                  />
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-lg font-bold text-dark-text">{club.name}</p>
+                      <Badge variant={club.isPrivate ? 'warning' : 'success'}>{club.isPrivate ? 'Приватная' : 'Публичная'}</Badge>
+                      {club.joinByLink && <Badge variant="info">По ссылке</Badge>}
                     </div>
-                    {club.canManage && m.userId !== club.ownerId && (
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          loading={leaderMutation.isPending}
-                          onClick={() => leaderMutation.mutate({ userId: m.userId, isLeader: !m.isLeader })}
-                        >
-                          {m.isLeader ? 'Снять главу' : 'Сделать главой'}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-red-400"
-                          onClick={() => removeMemberMutation.mutate(m.userId)}
-                        >
-                          ✕
-                        </Button>
-                      </div>
-                    )}
+                    <p className="text-sm text-dark-textMuted">
+                      Глава: <Link to={`/users/${club.ownerId}`} className="text-dark-text hover:text-primary-400">{shortName(club.ownerName)}</Link>
+                    </p>
+                    {club.description && <p className="text-sm text-dark-text whitespace-pre-wrap break-words">{club.description}</p>}
                   </div>
-                ))}
-              </div>
-            </div>
+                </div>
 
-            {inviteLink && (
-              <div className="flex gap-2">
-                <Input value={inviteLink} readOnly className="text-xs" aria-label="Ссылка-приглашение" />
-                <Button variant="secondary" className="shrink-0" onClick={() => void copyInvite()}>Копировать</Button>
-              </div>
-            )}
+                <div className="border-t border-dark-border pt-3">
+                  <p className="text-sm font-semibold text-dark-text mb-2">Участники ({club.memberCount})</p>
+                  <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                    {club.members.map((m) => (
+                      <div key={m.userId} className="flex items-center gap-3">
+                        <Avatar
+                          src={m.hasAvatar ? avatarUrl.user(m.userId) : undefined}
+                          name={m.displayName}
+                          size="sm"
+                          onImageClick={() => m.hasAvatar && setPreviewImage(avatarUrl.user(m.userId))}
+                        />
+                        <div className="flex-1 min-w-0">
+                          <Link to={`/users/${m.userId}`} className="block text-sm truncate hover:text-primary-400">
+                            <Nickname color={m.nicknameColor}>{shortName(m.displayName)}</Nickname>
+                          </Link>
+                          {m.isLeader && <span className="text-xs text-primary-400">Глава</span>}
+                        </div>
+                        {club.canManage && m.userId !== club.ownerId && (
+                          <div className="flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              loading={leaderMutation.isPending}
+                              onClick={() => leaderMutation.mutate({ userId: m.userId, isLeader: !m.isLeader })}
+                            >
+                              {m.isLeader ? 'Снять главу' : 'Сделать главой'}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-red-400"
+                              onClick={() => removeMemberMutation.mutate(m.userId)}
+                            >
+                              ✕
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
 
-            {club.isMember && club.ownerId !== user?.id && (
-              <Button
-                variant="secondary"
-                className="w-full text-red-400"
-                loading={leaveMutation.isPending}
-                onClick={() => {
-                  setInfoOpen(false);
-                  leaveMutation.mutate();
-                }}
-              >
-                Покинуть группу
-              </Button>
+                {inviteLink && (
+                  <div className="flex gap-2">
+                    <Input value={inviteLink} readOnly className="text-xs" aria-label="Ссылка-приглашение" />
+                    <Button variant="secondary" className="shrink-0" onClick={() => void copyInvite()}>Копировать</Button>
+                  </div>
+                )}
+
+                {club.isMember && club.ownerId !== user?.id && (
+                  <Button
+                    variant="secondary"
+                    className="w-full text-red-400"
+                    loading={leaveMutation.isPending}
+                    onClick={() => {
+                      setInfoOpen(false);
+                      leaveMutation.mutate();
+                    }}
+                  >
+                    Покинуть группу
+                  </Button>
+                )}
+              </>
             )}
           </div>
         </Modal>

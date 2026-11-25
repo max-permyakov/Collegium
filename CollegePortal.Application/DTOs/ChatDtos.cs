@@ -61,9 +61,20 @@ public record ChatUploadDtoResult(
     string ContentType,
     long SizeBytes);
 
+/// <summary>
+/// A message found by the global message search. The chat card is embedded so
+/// the client can render the conversation title without a second request.
+/// </summary>
+public record ChatMessageHitDto(
+    Guid ChatId,
+    ChatKind ChatKind,
+    ChatUserDto OtherUser,
+    ChatMessageDto Message);
+
 public record ChatSearchResultDto(
     ChatListItemDto[] Chats,
-    ChatUserDto[] Users);
+    ChatUserDto[] Users,
+    ChatMessageHitDto[] Messages);
 
 /// <summary>Generic operation result with an optional user-facing error text.</summary>
 public record ChatActionResult(bool Success, string? Error = null)

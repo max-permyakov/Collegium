@@ -18,6 +18,10 @@ public class ClubService : IClubService
     private const int MaxMessageLength = 1000;
     private const int DefaultMessagesLimit = 100;
     private const int MaxMessagesLimit = 500;
+    private const int MaxSearchResults = 10;
+    private const int MaxMessageSearchResults = 25;
+    private const int DefaultLinksLimit = 200;
+    private const int DefaultInClubSearchLimit = 50;
 
     /// <summary>
     /// Message projection used by the club feed. It must be applied after
@@ -428,6 +432,153 @@ public class ClubService : IClubService
         }
 
         return rows;
+    }
+
+    public async Task<ClubMessageDto[]?> GetMessagesAroundAsync(
+        Guid clubId,
+        Guid userId,
+        bool isAdmin,
+        Guid messageId,
+        int? limit = null,
+        CancellationToken ct = default)
+    {
+        if (!await CanReadClubAsync(clubId, userId, isAdmin, ct))
+            return null;
+
+        var anchor = await _dbContext.ClubMessages.AsNoTracking()
+            .Where(m => m.ClubId == clubId && m.Id == messageId)
+            .Select(MessageDtoProjection)
+            .FirstOrDefaultAsync(ct);
+
+        // Deleted or unknown message: the club is readable, there is just
+        // nothing to jump to.
+        if (anchor == null)
+            return [];
+
+        var take = Math.Clamp(limit ?? DefaultMessagesLimit, 1, MaxMessagesLimit);
+
+        // The anchor itself is fetched separately so it is always present, even
+        // when several messages share the same timestamp.
+        var before = await _dbContext.ClubMessages.AsNoTracking()
+            .Where(m => m.ClubId == clubId && m.CreatedAt < anchor.CreatedAt)
+            .OrderByDescending(m => m.CreatedAt)
+            .ThenByDescending(m => m.Id)
+            .Take(Math.Max(1, take - 1))
+            .Select(MessageDtoProjection)
+            .ToArrayAsync(ct);
+
+        Array.Reverse(before);
+        return [.. before, anchor];
+    }
+
+    public async Task<ClubSearchResultDto> SearchAsync(Guid userId, bool isAdmin, string? query, CancellationToken ct = default)
+    {
+        var q = (query ?? string.Empty).Trim();
+        if (q.Length == 0)
+            return new ClubSearchResultDto([], []);
+
+        var lowered = q.ToLowerInvariant();
+
+        var clubs = (await GetVisibleAsync(userId, isAdmin, ct))
+            .Where(c => c.Name.ToLowerInvariant().Contains(lowered))
+            .Take(MaxSearchResults)
+            .ToArray();
+
+        var messagesQuery = _dbContext.ClubMessages.AsNoTracking()
+            .Where(m => m.Text.ToLower().Contains(lowered));
+
+        if (!isAdmin)
+        {
+            // Messages are readable only inside clubs the user belongs to.
+            var memberClubIds = await _dbContext.ClubMembers.AsNoTracking()
+                .Where(m => m.UserId == userId)
+                .Select(m => m.ClubId)
+                .ToListAsync(ct);
+            messagesQuery = messagesQuery.Where(m => memberClubIds.Contains(m.ClubId));
+        }
+
+        var messages = await messagesQuery
+            .OrderByDescending(m => m.CreatedAt)
+            .ThenByDescending(m => m.Id)
+            .Take(MaxMessageSearchResults)
+            .Select(m => new ClubMessageHitDto(
+                m.ClubId,
+                m.Club.Name,
+                m.Club.AvatarDataUrl != null,
+                new ClubMessageDto(
+                    m.Id,
+                    m.ClubId,
+                    m.UserId,
+                    m.User.DisplayName,
+                    null,
+                    m.Text,
+                    m.CreatedAt,
+                    m.UpdatedAt,
+                    m.User.NicknameColor)))
+            .ToArrayAsync(ct);
+
+        return new ClubSearchResultDto(clubs, messages);
+    }
+
+    public async Task<ClubMessageDto[]?> GetLinksAsync(
+        Guid clubId,
+        Guid userId,
+        bool isAdmin,
+        int? limit = null,
+        CancellationToken ct = default)
+    {
+        if (!await CanReadClubAsync(clubId, userId, isAdmin, ct))
+            return null;
+
+        var take = Math.Clamp(limit ?? DefaultLinksLimit, 1, MaxMessagesLimit);
+
+        return await _dbContext.ClubMessages.AsNoTracking()
+            .Where(m => m.ClubId == clubId &&
+                        (m.Text.Contains("http://") || m.Text.Contains("https://")))
+            .OrderByDescending(m => m.CreatedAt)
+            .ThenByDescending(m => m.Id)
+            .Take(take)
+            .Select(MessageDtoProjection)
+            .ToArrayAsync(ct);
+    }
+
+    public async Task<ClubMessageDto[]?> SearchMessagesAsync(
+        Guid clubId,
+        Guid userId,
+        bool isAdmin,
+        string? query,
+        int? limit = null,
+        CancellationToken ct = default)
+    {
+        if (!await CanReadClubAsync(clubId, userId, isAdmin, ct))
+            return null;
+
+        var q = (query ?? string.Empty).Trim();
+        if (q.Length == 0)
+            return [];
+
+        var lowered = q.ToLowerInvariant();
+        var take = Math.Clamp(limit ?? DefaultInClubSearchLimit, 1, MaxMessagesLimit);
+
+        return await _dbContext.ClubMessages.AsNoTracking()
+            .Where(m => m.ClubId == clubId && m.Text.ToLower().Contains(lowered))
+            .OrderByDescending(m => m.CreatedAt)
+            .ThenByDescending(m => m.Id)
+            .Take(take)
+            .Select(MessageDtoProjection)
+            .ToArrayAsync(ct);
+    }
+
+    /// <summary>Club exists and the caller may read its chat (member or admin).</summary>
+    private async Task<bool> CanReadClubAsync(Guid clubId, Guid userId, bool isAdmin, CancellationToken ct)
+    {
+        var clubExists = await _dbContext.Clubs.AsNoTracking().AnyAsync(c => c.Id == clubId, ct);
+        if (!clubExists)
+            return false;
+        if (isAdmin)
+            return true;
+        return await _dbContext.ClubMembers.AsNoTracking()
+            .AnyAsync(m => m.ClubId == clubId && m.UserId == userId, ct);
     }
 
     private static DateTime? ParseUtc(string? value)

@@ -37,6 +37,17 @@ public record ClubMessageDto(
     string? UserNicknameColor = null
 );
 
+/// <summary>A club message matched by search, with enough club context to render it.</summary>
+public record ClubMessageHitDto(
+    Guid ClubId,
+    string ClubName,
+    bool HasAvatar,
+    ClubMessageDto Message);
+
+public record ClubSearchResultDto(
+    ClubListDto[] Clubs,
+    ClubMessageHitDto[] Messages);
+
 public record ClubDetailDto(
     Guid Id,
     string Name,
