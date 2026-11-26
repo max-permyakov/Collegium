@@ -47,6 +47,7 @@ export const escapeModes: EscapeModeConfig[] = [
     ],
     flyingItems: [
       { text: 'ваш сдвиг по фазе', style: 'wave', flying: true },
+      { text: 'Не выводи папочку из состояния равновесия', style: 'wave', flying: true },
       { text: '2,4 ГГц ∿', style: 'wave', flying: true },
       { text: 'λ·ν = c ∿', style: 'wave', flying: true },
       { text: '∿ ω = 2πν ∿', style: 'wave', flying: true },
