@@ -9,7 +9,8 @@ export type Permission =
   | 'ClubsManage'
   | 'CollegeInfoManage'
   | 'MapManage'
-  | 'AuditView';
+  | 'AuditView'
+  | 'GamesManage';
 
 export const ALL_PERMISSIONS: Permission[] = [
   'UsersManage',
@@ -19,6 +20,7 @@ export const ALL_PERMISSIONS: Permission[] = [
   'CollegeInfoManage',
   'MapManage',
   'AuditView',
+  'GamesManage',
 ];
 
 export const PERMISSION_LABELS: Record<Permission, string> = {
@@ -29,6 +31,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   CollegeInfoManage: 'Информация о колледже',
   MapManage: 'Карта и аудитории',
   AuditView: 'Журнал аудита',
+  GamesManage: 'Игры: 404 Word Not Found',
 };
 
 export interface AdminPermissionsDto {

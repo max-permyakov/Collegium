@@ -8,5 +8,6 @@ public enum Permission
     ClubsManage = 4,
     CollegeInfoManage = 5,
     MapManage = 6,
-    AuditView = 7
+    AuditView = 7,
+    GamesManage = 8
 }

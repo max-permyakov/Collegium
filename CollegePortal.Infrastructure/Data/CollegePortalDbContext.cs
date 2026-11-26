@@ -23,6 +23,7 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
     public DbSet<ClubMember> ClubMembers => Set<ClubMember>();
     public DbSet<ClubMessage> ClubMessages => Set<ClubMessage>();
     public DbSet<CollegeTeacher> CollegeTeachers => Set<CollegeTeacher>();
+    public DbSet<CollegeFreeAudienceSnapshot> CollegeFreeAudienceSnapshots => Set<CollegeFreeAudienceSnapshot>();
     public DbSet<Building> Buildings => Set<Building>();
     public DbSet<Auditorium> Auditoriums => Set<Auditorium>();
     public DbSet<Discipline> Disciplines => Set<Discipline>();
@@ -41,6 +42,9 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
     public DbSet<Referral> Referrals => Set<Referral>();
     public DbSet<UserPurchase> UserPurchases => Set<UserPurchase>();
     public DbSet<CoinTransaction> CoinTransactions => Set<CoinTransaction>();
+    public DbSet<Word404Word> Word404Words => Set<Word404Word>();
+    public DbSet<Word404Round> Word404Rounds => Set<Word404Round>();
+    public DbSet<Word404Guess> Word404Guesses => Set<Word404Guess>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -207,6 +211,14 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
             entity.Property(e => e.Phone).HasMaxLength(100);
             entity.Property(e => e.Email).HasMaxLength(200);
             entity.Property(e => e.PhotoUrl).HasMaxLength(1000);
+        });
+
+        builder.Entity<CollegeFreeAudienceSnapshot>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => e.Date).IsUnique();
+            entity.Property(e => e.FreeAudiencesJson).HasColumnType("text");
+            entity.Property(e => e.OccupiedAudiencesJson).HasColumnType("text");
         });
 
         builder.Entity<Building>(entity =>
@@ -457,6 +469,43 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
             entity.HasOne(e => e.User)
                 .WithMany()
                 .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ─── 404: Word Not Found ───────────────────────────────
+
+        builder.Entity<Word404Word>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Word).HasMaxLength(6);
+            entity.HasIndex(e => e.Word).IsUnique();
+            entity.HasIndex(e => e.Length);
+        });
+
+        builder.Entity<Word404Round>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.UserId, e.WordId }).IsUnique();
+            entity.HasIndex(e => new { e.UserId, e.Length, e.IsSolved });
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Word)
+                .WithMany()
+                .HasForeignKey(e => e.WordId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Word404Guess>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Guess).HasMaxLength(6);
+            entity.Property(e => e.Marks).HasMaxLength(6);
+            entity.HasIndex(e => new { e.RoundId, e.Number }).IsUnique();
+            entity.HasOne(e => e.Round)
+                .WithMany(r => r.Guesses)
+                .HasForeignKey(e => e.RoundId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

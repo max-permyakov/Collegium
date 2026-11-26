@@ -971,3 +971,13 @@
     animation: none;
   }
 }
+
+/* 404: Word Not Found — tile pop */
+@keyframes pop {
+  0% { transform: scale(0.9); }
+  50% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+.animate-pop {
+  animation: pop 250ms ease-out both;
+}

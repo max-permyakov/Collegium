@@ -231,14 +231,17 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IClubService, ClubService>();
         services.AddScoped<IAvatarService, AvatarService>();
         services.AddScoped<ICollegeInfoService, CollegeInfoService>();
+        services.AddScoped<ICollegeFreeAudienceService, CollegeFreeAudienceService>();
         services.AddScoped<ICollegeMapService, CollegeMapService>();
         services.AddScoped<IAdminPermissionService, AdminPermissionService>();
         services.AddScoped<IRatingService, RatingService>();
         services.AddScoped<IGameService, GameService>();
+        services.AddScoped<IWord404Service, Word404Service>();
         services.AddScoped<IAchievementService, AchievementService>();
         services.AddScoped<IReferralService, ReferralService>();
 
         services.AddHostedService<KkepikScheduleSyncService>();
+        services.AddHostedService<CollegeFreeAudienceSyncService>();
 
         return services;
     }

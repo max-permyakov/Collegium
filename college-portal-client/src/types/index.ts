@@ -311,9 +311,10 @@ export interface PublicProfileDto {
 
 import type { AdminUserDto, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, StatisticsGroupDto, StatisticsLoginsDto, StatisticsTopStudentDto, StatisticsContentDto, StatisticsDailyPoint, HeadmanRole, Permission, AdminPermissionsDto, AuthMethod, DiaryCredentialsDto } from './admin';
 import type { ClubListDto, ClubMemberDto, ClubMessageDto, ClubDetailDto, CreateClubDto, UpdateClubDto, ClubMessageHitDto, ClubSearchResultDto } from './clubs';
-import type { CollegeCatalog, CollegeLessonItem, CollegeScheduleSearchResult, CollegeTeacher } from './college';
+import type { CollegeCatalog, CollegeFreeAudiences, CollegeLessonItem, CollegeScheduleSearchResult, CollegeTeacher } from './college';
 import type { BuildingDto, TeacherRefDto, DisciplineDto, AuditoriumDto, AuditoriumRefDto, CollegeMapDto, MapSearchResultDto, CreateBuildingDto, UpdateBuildingDto, CreateAuditoriumDto, UpdateAuditoriumDto } from './map';
 import type { GameModeId, GameLeaderboard, GameLeaderboardEntry, GameScoreSubmission } from './games';
+import type { Word404Length, Word404LengthFilter, Word404Status, Word404LetterMark, Word404GuessDto, Word404StateDto, Word404GuessResultDto, Word404LeaderboardDto, Word404LeaderboardEntryDto, Word404WordDto, CreateWord404WordDto, UpdateWord404WordDto, Word404AdminStatsDto } from './games';
 import type { ChatDto, ChatKind, ChatListItemDto, ChatMessageDto, ChatMessageKind, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatUserDto, ChatPresenceDto, ChatMessageHitDto, ChatAttachmentKind } from './chats';
 import type { ReferralInviteDto, ReferralSummaryDto, ShopItemDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto } from './referrals';
 import type { AdminReferralDashboardDto, AdminReferralDailyPointDto, AdminTopInviterDto, AdminShopStatDto, AdminRecentInviteDto, AdminRecentPurchaseDto, AdminCoinTransactionDto, AdminGrantCoinsResultDto } from './referral-admin';
@@ -321,9 +322,10 @@ import type { AdminReferralDashboardDto, AdminReferralDailyPointDto, AdminTopInv
 export type { AdminUserDto, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, StatisticsGroupDto, StatisticsLoginsDto, StatisticsTopStudentDto, StatisticsContentDto, StatisticsDailyPoint, HeadmanRole, Permission, AdminPermissionsDto, AuthMethod, DiaryCredentialsDto };
 export { ALL_PERMISSIONS, PERMISSION_LABELS } from './admin';
 export type { ClubListDto, ClubMemberDto, ClubMessageDto, ClubDetailDto, CreateClubDto, UpdateClubDto, ClubMessageHitDto, ClubSearchResultDto };
-export type { CollegeCatalog, CollegeLessonItem, CollegeScheduleSearchResult, CollegeTeacher };
+export type { CollegeCatalog, CollegeFreeAudiences, CollegeLessonItem, CollegeScheduleSearchResult, CollegeTeacher };
 export type { BuildingDto, TeacherRefDto, DisciplineDto, AuditoriumDto, AuditoriumRefDto, CollegeMapDto, MapSearchResultDto, CreateBuildingDto, UpdateBuildingDto, CreateAuditoriumDto, UpdateAuditoriumDto };
 export type { GameModeId, GameLeaderboard, GameLeaderboardEntry, GameScoreSubmission };
+export type { Word404Length, Word404LengthFilter, Word404Status, Word404LetterMark, Word404GuessDto, Word404StateDto, Word404GuessResultDto, Word404LeaderboardDto, Word404LeaderboardEntryDto, Word404WordDto, CreateWord404WordDto, UpdateWord404WordDto, Word404AdminStatsDto };
 export type { ChatDto, ChatKind, ChatListItemDto, ChatMessageDto, ChatMessageKind, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatUserDto, ChatPresenceDto, ChatMessageHitDto, ChatAttachmentKind };
 export type { ReferralInviteDto, ReferralSummaryDto, ShopItemDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto };
 export type { AdminReferralDashboardDto, AdminReferralDailyPointDto, AdminTopInviterDto, AdminShopStatDto, AdminRecentInviteDto, AdminRecentPurchaseDto, AdminCoinTransactionDto, AdminGrantCoinsResultDto };

@@ -125,6 +125,7 @@ public class AdminPermissionService : IAdminPermissionService
         Permission.CollegeInfoManage => "информация о колледже",
         Permission.MapManage => "карта",
         Permission.AuditView => "аудит",
+        Permission.GamesManage => "игры",
         _ => permission.ToString()
     };
 

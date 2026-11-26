@@ -36,6 +36,7 @@ const loadCollegeInfoPage = () => import('./pages/college/CollegeInfoPage').then
 const loadCollegeMapPage = () => import('./pages/college/CollegeMapPage').then(m => ({ default: m.CollegeMapPage }));
 const loadGamesPage = () => import('./pages/games/GamesPage').then(m => ({ default: m.GamesPage }));
 const loadEscapeGamePage = () => import('./pages/games/escape/EscapeGamePage');
+const loadWord404Page = () => import('./pages/games/word404/Word404Page');
 
 const LoginPage = lazy(loadLoginPage);
 const WelcomePage = lazy(loadWelcomePage);
@@ -59,6 +60,7 @@ const CollegeInfoPage = lazy(loadCollegeInfoPage);
 const CollegeMapPage = lazy(loadCollegeMapPage);
 const GamesPage = lazy(loadGamesPage);
 const EscapeGamePage = lazy(loadEscapeGamePage);
+const Word404Page = lazy(loadWord404Page);
 
 // The heavy game engine loads on demand only, everything else is warmed up.
 const PREFETCHED_ROUTES = [
@@ -280,6 +282,14 @@ function AppRoutes() {
             text="Чтобы играть, привяжите электронный дневник в профиле. Он нужен, чтобы мы могли проверить, что вы студент колледжа: рейтинг игр ведётся среди реальных студентов."
           >
             <EscapeGamePage />
+          </DiaryGate>
+        } />
+        <Route path="games/word404" element={
+          <DiaryGate
+            title="Игры — только для студентов"
+            text="Чтобы играть, привяжите электронный дневник в профиле."
+          >
+            <Word404Page />
           </DiaryGate>
         } />
         <Route path="college-info" element={<CollegeInfoPage />} />

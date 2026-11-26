@@ -1,5 +1,5 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
-import type { LoginRequest, ScheduleDay, WeekScheduleResponse, KkepikScheduleResponse, GradesResponse, PerformanceResponse, AnnouncementListItem, Announcement, CreateAnnouncementDto, UpdateAnnouncementDto, NewsCommentDto, AchievementDto, AssignmentListItem, Assignment, CreateAssignmentDto, UpdateAssignmentDto, User, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, PublicProfileDto, ClubListDto, ClubDetailDto, ClubMessageDto, CreateClubDto, UpdateClubDto, ClubSearchResultDto, CollegeCatalog, CollegeScheduleSearchResult, CollegeTeacher, CollegeMapDto, BuildingDto, DisciplineDto, MapSearchResultDto, AuditoriumDto, CreateBuildingDto, UpdateBuildingDto, CreateAuditoriumDto, UpdateAuditoriumDto, Permission, AdminPermissionsDto, GroupRating, RatingParticipation, GameLeaderboard, GameScoreSubmission, AppNotification, AppNotificationType, NotificationPreference, ChatDto, ChatListItemDto, ChatMessageDto, ChatPresenceDto, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatAttachmentKind, DiaryCredentialsDto, ReferralSummaryDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, AdminReferralDashboardDto, AdminGrantCoinsResultDto } from '../types';
+import type { LoginRequest, ScheduleDay, WeekScheduleResponse, KkepikScheduleResponse, GradesResponse, PerformanceResponse, AnnouncementListItem, Announcement, CreateAnnouncementDto, UpdateAnnouncementDto, NewsCommentDto, AchievementDto, AssignmentListItem, Assignment, CreateAssignmentDto, UpdateAssignmentDto, User, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, PublicProfileDto, ClubListDto, ClubDetailDto, ClubMessageDto, CreateClubDto, UpdateClubDto, ClubSearchResultDto, CollegeCatalog, CollegeFreeAudiences, CollegeScheduleSearchResult, CollegeTeacher, CollegeMapDto, BuildingDto, DisciplineDto, MapSearchResultDto, AuditoriumDto, CreateBuildingDto, UpdateBuildingDto, CreateAuditoriumDto, UpdateAuditoriumDto, Permission, AdminPermissionsDto, GroupRating, RatingParticipation, GameLeaderboard, GameScoreSubmission, AppNotification, AppNotificationType, NotificationPreference, ChatDto, ChatListItemDto, ChatMessageDto, ChatPresenceDto, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatAttachmentKind, DiaryCredentialsDto, ReferralSummaryDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, AdminReferralDashboardDto, AdminGrantCoinsResultDto, Word404StateDto, Word404LeaderboardDto, Word404WordDto, CreateWord404WordDto, UpdateWord404WordDto, Word404AdminStatsDto } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5221/api';
 
@@ -170,6 +170,15 @@ export const gamesApi = {
     api.post<GameScoreSubmission>(`/games/${encodeURIComponent(gameId)}/score`, { mode, score }),
 };
 
+export const word404Api = {
+  start: (length: number) =>
+    api.post<Word404StateDto>('/word404/start', { length }),
+  guess: (roundId: string, guess: string) =>
+    api.post<Word404StateDto>(`/word404/rounds/${roundId}/guess`, { guess }),
+  getLeaderboard: (length: number = 0) =>
+    api.get<Word404LeaderboardDto>('/word404/leaderboard', { params: { length } }),
+};
+
 export const newsApi = {
   getNews: (group?: string) => api.get<AnnouncementListItem[]>('/news', { params: { group } }),
   getById: (id: string) => api.get<Announcement>(`/news/${id}`),
@@ -249,6 +258,11 @@ export const adminApi = {
   deleteClub: (id: string) => api.delete(`/admin/clubs/${id}`),
   refreshCollegeCatalog: () => api.post('/admin/college-info/catalog/refresh'),
   refreshCollegeTeachers: () => api.post('/admin/college-info/teachers/refresh'),
+  refreshCollegeFreeAudiences: (date?: string) =>
+    api.post<CollegeFreeAudiences>('/admin/college-info/free-audiences/refresh', undefined, {
+      params: date ? { date } : undefined,
+      timeout: 120000,
+    }),
 };
 
 export const adminReferralsApi = {
@@ -298,7 +312,15 @@ export const collegeInfoApi = {
   getCatalog: () => api.get<CollegeCatalog>('/college-info/catalog'),
   searchSchedule: (type: string, query: string, date?: string) =>
     api.get<CollegeScheduleSearchResult>('/college-info/schedule/search', { params: { type, query, date } }),
-  getTeachers: () => api.get<CollegeTeacher[]>('/college-info/teachers'),
+  getTeachers: (refresh = false) =>
+    api.get<CollegeTeacher[]>('/college-info/teachers', {
+      params: refresh ? { refresh: true } : undefined,
+      timeout: refresh ? 60000 : undefined,
+    }),
+  getFreeAudiences: (date?: string) =>
+    api.get<CollegeFreeAudiences>('/college-info/free-audiences', {
+      params: date ? { date } : undefined,
+    }),
 };
 
 export const notificationsApi = {
@@ -424,5 +446,18 @@ export const collegeMapApi = {
   deleteAuditorium: (id: string) => api.delete(`/admin/college-map/auditoriums/${id}`),
 };
 
+
+export const adminWord404Api = {
+  list: (length?: number) =>
+    api.get<Word404WordDto[]>('/admin/word404/words', { params: length ? { length } : {} }),
+  create: (data: CreateWord404WordDto) =>
+    api.post<Word404WordDto>('/admin/word404/words', data),
+  update: (id: string, data: UpdateWord404WordDto) =>
+    api.put<Word404WordDto>(`/admin/word404/words/${id}`, data),
+  delete: (id: string) =>
+    api.delete(`/admin/word404/words/${id}`),
+  getStats: () =>
+    api.get<Word404AdminStatsDto>('/admin/word404/stats'),
+};
 
 export default api;

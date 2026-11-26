@@ -18,6 +18,7 @@ import { AuditTab } from './AuditTab';
 import { ClubsTab } from './ClubsTab';
 import { MapTab } from './MapTab';
 import { SupportInboxTab } from './SupportInboxTab';
+import { Word404Tab } from './Word404Tab';
 import { formatMoscowDate, moscowDateTimeInputValue, moscowInputToUtc } from '../../utils/datetime';
 import type { AnnouncementListItem, CreateAnnouncementDto, AssignmentListItem, CreateAssignmentDto, ChatListItemDto } from '../../types';
 import type { StatisticsDto } from '../../types/admin';
@@ -31,6 +32,7 @@ export function AdminPage() {
   const canManageAssignments = hasPermission('AssignmentsManage');
   const canManageClubs = hasPermission('ClubsManage');
   const canManageMap = hasPermission('MapManage');
+  const canManageGames = hasPermission('GamesManage');
   const canViewAudit = hasPermission('AuditView');
   /** Support inbox is guarded by the Admin role on the backend. */
   const isAdmin = user?.role === 'Admin';
@@ -72,9 +74,11 @@ export function AdminPage() {
           ? 'assignments'
           : canManageClubs
             ? 'clubs'
-            : isAdmin
-              ? 'support'
-              : 'map';
+            : canManageGames
+              ? 'word404'
+              : isAdmin
+                ? 'support'
+                : 'map';
 
   const [newsForm, setNewsForm] = useState<CreateAnnouncementDto>({
     title: '',
@@ -259,7 +263,7 @@ export function AdminPage() {
     setAssignmentForm({ title: '', description: '', dueAt: moscowDateTimeInputValue(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)), studyGroupId: '' });
   };
 
-  const hasDashboardTab = canManageUsers || canViewAudit || canManageNews || canManageAssignments || canManageClubs || canManageMap || isAdmin;
+  const hasDashboardTab = canManageUsers || canViewAudit || canManageNews || canManageAssignments || canManageClubs || canManageMap || canManageGames || isAdmin;
 
   if (!hasDashboardTab) {
     return (
@@ -327,6 +331,7 @@ export function AdminPage() {
             {canManageNews && <TabsTrigger value="news">📰 Новости</TabsTrigger>}
             {canManageAssignments && <TabsTrigger value="assignments">📝 Задания</TabsTrigger>}
             {canManageClubs && <TabsTrigger value="clubs">🎓 Кружки</TabsTrigger>}
+            {canManageGames && <TabsTrigger value="word404">🔤 404: Word</TabsTrigger>}
             {canManageMap && <TabsTrigger value="map">🗺️ Карта</TabsTrigger>}
           </TabsList>
         </div>
@@ -543,6 +548,10 @@ export function AdminPage() {
 
         <TabsContent value="map">
           {canManageMap && <MapTab />}
+        </TabsContent>
+
+        <TabsContent value="word404">
+          {canManageGames && <Word404Tab />}
         </TabsContent>
       </Tabs>
     </div>
