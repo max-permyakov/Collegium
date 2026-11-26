@@ -19,6 +19,17 @@ export interface CollegeScheduleSearchResult {
   lessons: CollegeLessonItem[];
 }
 
+export interface CollegeFreeAudiences {
+  date: string | null;
+  freeAudiences: string[];
+  occupiedAudiences: string[];
+  groupsChecked: number;
+  groupsWithSchedule: number;
+  groupsFailed: number;
+  lessonsCount: number;
+  updatedAt: string | null;
+}
+
 export interface CollegeTeacher {
   id: string;
   fullName: string;

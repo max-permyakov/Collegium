@@ -17,6 +17,7 @@ import {
 } from '../../components/college/AuditoriumForm';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import { useRefreshTeachersOnOpen } from '../../hooks/useRefreshTeachersOnOpen';
 import type { AuditoriumDto, CollegeMapDto, CreateAuditoriumDto, MapSearchResultDto } from '../../types';
 import { FunLoader } from '../../components/ambient/FunLoader';
 import { COLLEGE } from '../../components/ambient/loadPhrases';
@@ -57,6 +58,8 @@ export function CollegeMapPage() {
     queryFn: async () => (await collegeInfoApi.getTeachers()).data,
     enabled: isFormMode,
   });
+  // Opening the map editor should show teachers added since the last sync.
+  useRefreshTeachersOnOpen(isFormMode);
   const { data: disciplines, isPending: disciplinesPending } = useQuery({
     queryKey: ['college-map-disciplines'],
     queryFn: async () => (await collegeMapApi.getDisciplines()).data,

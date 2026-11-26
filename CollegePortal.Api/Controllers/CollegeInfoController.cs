@@ -10,10 +10,14 @@ namespace CollegePortal.Api.Controllers;
 public class CollegeInfoController : ControllerBase
 {
     private readonly ICollegeInfoService _collegeInfoService;
+    private readonly ICollegeFreeAudienceService _freeAudienceService;
 
-    public CollegeInfoController(ICollegeInfoService collegeInfoService)
+    public CollegeInfoController(
+        ICollegeInfoService collegeInfoService,
+        ICollegeFreeAudienceService freeAudienceService)
     {
         _collegeInfoService = collegeInfoService;
+        _freeAudienceService = freeAudienceService;
     }
 
     [HttpGet("catalog")]
@@ -40,9 +44,20 @@ public class CollegeInfoController : ControllerBase
     }
 
     [HttpGet("teachers")]
-    public async Task<IActionResult> GetTeachers(CancellationToken ct)
+    public async Task<IActionResult> GetTeachers(
+        [FromQuery] bool refresh = false,
+        CancellationToken ct = default)
     {
-        var teachers = await _collegeInfoService.GetTeachersAsync(ct);
+        var teachers = await _collegeInfoService.GetTeachersAsync(ct, ensureFresh: refresh);
         return Ok(teachers);
+    }
+
+    [HttpGet("free-audiences")]
+    public async Task<IActionResult> GetFreeAudiences(
+        [FromQuery] DateTime? date,
+        CancellationToken ct)
+    {
+        var result = await _freeAudienceService.GetAsync(date, ct);
+        return Ok(result);
     }
 }

@@ -692,6 +692,46 @@ namespace CollegePortal.Infrastructure.Migrations
                     b.ToTable("CoinTransactions");
                 });
 
+            modelBuilder.Entity("CollegePortal.Domain.Entities.CollegeFreeAudienceSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("Date")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FreeAudiencesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("GroupsChecked")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("GroupsFailed")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("GroupsWithSchedule")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LessonsCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("OccupiedAudiencesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Date")
+                        .IsUnique();
+
+                    b.ToTable("CollegeFreeAudienceSnapshots");
+                });
+
             modelBuilder.Entity("CollegePortal.Domain.Entities.CollegeTeacher", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1307,6 +1347,114 @@ namespace CollegePortal.Infrastructure.Migrations
                     b.ToTable("UserPurchases");
                 });
 
+            modelBuilder.Entity("CollegePortal.Domain.Entities.Word404Guess", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Guess")
+                        .IsRequired()
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
+
+                    b.Property<string>("Marks")
+                        .IsRequired()
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RoundId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RoundId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("Word404Guesses");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.Word404Round", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsFailed")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSolved")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Length")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WordId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WordId");
+
+                    b.HasIndex("UserId", "WordId")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "Length", "IsSolved");
+
+                    b.ToTable("Word404Rounds");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.Word404Word", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Length")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Word")
+                        .IsRequired()
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Length");
+
+                    b.HasIndex("Word")
+                        .IsUnique();
+
+                    b.ToTable("Word404Words");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1806,6 +1954,36 @@ namespace CollegePortal.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("CollegePortal.Domain.Entities.Word404Guess", b =>
+                {
+                    b.HasOne("CollegePortal.Domain.Entities.Word404Round", "Round")
+                        .WithMany("Guesses")
+                        .HasForeignKey("RoundId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Round");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.Word404Round", b =>
+                {
+                    b.HasOne("CollegePortal.Domain.Entities.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CollegePortal.Domain.Entities.Word404Word", "Word")
+                        .WithMany()
+                        .HasForeignKey("WordId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
+
+                    b.Navigation("Word");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", null)
@@ -1888,6 +2066,11 @@ namespace CollegePortal.Infrastructure.Migrations
                     b.Navigation("Assignments");
 
                     b.Navigation("Students");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.Word404Round", b =>
+                {
+                    b.Navigation("Guesses");
                 });
 #pragma warning restore 612, 618
         }

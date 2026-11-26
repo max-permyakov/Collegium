@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AuditoriumDto, CollegeMapDto } from "../../types";
 
 export interface PreviewRect {
@@ -58,8 +58,17 @@ export function CollegeMap({
   const pinchRef = useRef<{ dist: number; cx: number; cy: number } | null>(
     null,
   );
+  // Anchor captured before a zoom change. The scroll correction must run
+  // after React has committed the new size; doing it in requestAnimationFrame
+  // raced with React 19 batching and made the map grow towards the top-left.
+  const pendingZoomAnchor = useRef<{
+    fx: number;
+    fy: number;
+    ax: number;
+    ay: number;
+  } | null>(null);
 
-  // Zoom while keeping the anchor point (cursor or viewport center) in place.
+  // Zoom while keeping the anchor point (cursor or fingers midpoint) in place.
   const zoomAt = (newZoom: number, anchorX?: number, anchorY?: number) => {
     const outer = outerRef.current;
     const inner = containerRef.current;
@@ -72,15 +81,28 @@ export function CollegeMap({
     const rect = inner.getBoundingClientRect();
     const ax = anchorX ?? oRect.left + oRect.width / 2;
     const ay = anchorY ?? oRect.top + oRect.height / 2;
-    const fx = rect.width > 0 ? (ax - rect.left) / rect.width : 0.5;
-    const fy = rect.height > 0 ? (ay - rect.top) / rect.height : 0.5;
+    pendingZoomAnchor.current = {
+      fx: rect.width > 0 ? (ax - rect.left) / rect.width : 0.5,
+      fy: rect.height > 0 ? (ay - rect.top) / rect.height : 0.5,
+      ax,
+      ay,
+    };
     setZoom(newZoom);
-    requestAnimationFrame(() => {
-      const rect2 = inner.getBoundingClientRect();
-      outer.scrollLeft += rect2.left + fx * rect2.width - ax;
-      outer.scrollTop += rect2.top + fy * rect2.height - ay;
-    });
   };
+
+  useLayoutEffect(() => {
+    const outer = outerRef.current;
+    const inner = containerRef.current;
+    const anchor = pendingZoomAnchor.current;
+    if (!outer || !inner || !anchor) return;
+    pendingZoomAnchor.current = null;
+
+    // The element has already been resized by the time a layout effect runs,
+    // so this keeps the same map point under the cursor/fingers.
+    const rect = inner.getBoundingClientRect();
+    outer.scrollLeft += rect.left + anchor.fx * rect.width - anchor.ax;
+    outer.scrollTop += rect.top + anchor.fy * rect.height - anchor.ay;
+  }, [zoom]);
 
   // Desktop: Ctrl/Cmd + wheel (trackpad pinch) zooms around the cursor.
   // Mobile: two-finger pinch zooms around the fingers midpoint, while

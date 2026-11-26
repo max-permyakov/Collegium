@@ -14,7 +14,15 @@ namespace CollegePortal.Infrastructure.Services;
 public class CollegeInfoService : ICollegeInfoService
 {
     private const string CatalogCacheKey = "college-info:catalog";
+    private const string TeachersRefreshAttemptCacheKey = "college-info:teachers:last-attempt";
     private static readonly TimeSpan CatalogCacheTtl = TimeSpan.FromHours(1);
+
+    // The map editor asks for an up-to-date teacher list. Refresh it at most
+    // once per TTL, and back off for a while after a failed attempt so an
+    // unavailable external site cannot slow every request.
+    private static readonly TimeSpan TeachersRefreshTtl = TimeSpan.FromHours(6);
+    private static readonly TimeSpan TeachersRefreshAttemptCooldown = TimeSpan.FromMinutes(10);
+    private static readonly SemaphoreSlim TeachersRefreshLock = new(1, 1);
 
     private readonly CollegePortalDbContext _dbContext;
     private readonly ScheduleApiClient _scheduleApi;
@@ -105,13 +113,31 @@ public class CollegeInfoService : ICollegeInfoService
         return new CollegeScheduleSearchDto(type, trimmed, raw.Date, lessons);
     }
 
-    public async Task<CollegeTeacherDto[]> GetTeachersAsync(CancellationToken ct = default)
+    public async Task<CollegeTeacherDto[]> GetTeachersAsync(CancellationToken ct = default, bool ensureFresh = false)
     {
         var rows = await _dbContext.CollegeTeachers.AsNoTracking().OrderBy(t => t.FullName).ToListAsync(ct);
-        if (rows.Count == 0)
+
+        var needsRefresh = rows.Count == 0;
+        if (!needsRefresh && ensureFresh)
         {
-            await RefreshTeachersCoreAsync(adminUserId: null, ct);
-            rows = await _dbContext.CollegeTeachers.AsNoTracking().OrderBy(t => t.FullName).ToListAsync(ct);
+            var newest = rows.Max(t => t.UpdatedAt);
+            needsRefresh = DateTime.UtcNow - newest > TeachersRefreshTtl;
+        }
+
+        if (needsRefresh)
+        {
+            var refreshed = false;
+            try
+            {
+                refreshed = await TryRefreshTeachersAsync(ct);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to refresh college teachers on demand");
+            }
+
+            if (refreshed)
+                rows = await _dbContext.CollegeTeachers.AsNoTracking().OrderBy(t => t.FullName).ToListAsync(ct);
         }
 
         var disciplinesByName = await BuildTeacherDisciplinesAsync(ct);
@@ -152,6 +178,29 @@ public class CollegeInfoService : ICollegeInfoService
         {
             _logger.LogWarning(ex, "Failed to refresh college teachers");
             return new CollegeInfoActionResult(false, "Ошибка при обновлении списка преподавателей");
+        }
+    }
+
+    private async Task<bool> TryRefreshTeachersAsync(CancellationToken ct)
+    {
+        // Another request refreshed recently (or failed and is cooling down).
+        if (_cache.TryGetValue(TeachersRefreshAttemptCacheKey, out _))
+            return false;
+
+        if (!await TeachersRefreshLock.WaitAsync(0, ct))
+            return false;
+
+        try
+        {
+            if (_cache.TryGetValue(TeachersRefreshAttemptCacheKey, out _))
+                return false;
+
+            _cache.Set(TeachersRefreshAttemptCacheKey, true, TeachersRefreshAttemptCooldown);
+            return await RefreshTeachersCoreAsync(adminUserId: null, ct);
+        }
+        finally
+        {
+            TeachersRefreshLock.Release();
         }
     }
 

@@ -11,10 +11,14 @@ namespace CollegePortal.Api.Controllers;
 public class AdminCollegeInfoController : ControllerBase
 {
     private readonly ICollegeInfoService _collegeInfoService;
+    private readonly ICollegeFreeAudienceService _freeAudienceService;
 
-    public AdminCollegeInfoController(ICollegeInfoService collegeInfoService)
+    public AdminCollegeInfoController(
+        ICollegeInfoService collegeInfoService,
+        ICollegeFreeAudienceService freeAudienceService)
     {
         _collegeInfoService = collegeInfoService;
+        _freeAudienceService = freeAudienceService;
     }
 
     [HttpPost("catalog/refresh")]
@@ -32,5 +36,17 @@ public class AdminCollegeInfoController : ControllerBase
 
         var result = await _collegeInfoService.RefreshTeachersAsync(userId, ct);
         return result.Success ? Ok(new { message = "Список преподавателей обновлён" }) : BadRequest(new { message = result.Error });
+    }
+
+    [HttpPost("free-audiences/refresh")]
+    public async Task<IActionResult> RefreshFreeAudiences(
+        [FromQuery] DateTime? date,
+        CancellationToken ct)
+    {
+        var target = date ?? DateTime.UtcNow.AddHours(3).Date.AddDays(1);
+        var result = await _freeAudienceService.ComputeAndStoreAsync(target, ct);
+        return result.Date.HasValue
+            ? Ok(result)
+            : BadRequest(new { message = "Не удалось рассчитать свободные аудитории" });
     }
 }

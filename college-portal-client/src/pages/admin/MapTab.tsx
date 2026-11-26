@@ -14,6 +14,7 @@ import { Button } from '../../components/ui/Button';
 import { Input, Textarea } from '../../components/ui/Input';
 import { Badge } from '../../components/ui/Badge';
 import { notifySuccess } from '../../utils/notify';
+import { useRefreshTeachersOnOpen } from '../../hooks/useRefreshTeachersOnOpen';
 import type { AuditoriumDto, BuildingDto, CollegeMapDto, CreateAuditoriumDto, CreateBuildingDto } from '../../types';
 import { FunLoader } from '../../components/ambient/FunLoader';
 import { ADMIN } from '../../components/ambient/loadPhrases';
@@ -52,6 +53,9 @@ export function MapTab() {
 
   const buildingFormRef = useRef<HTMLFormElement>(null);
   const audFormRef = useRef<HTMLDivElement>(null);
+
+  // Refresh the teacher directory whenever the auditorium editor is opened.
+  useRefreshTeachersOnOpen(showAudForm);
 
   const scrollIntoView = (el: HTMLElement | null) => {
     requestAnimationFrame(() => el?.scrollIntoView({ behavior: 'smooth', block: 'center' }));

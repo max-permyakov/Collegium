@@ -254,7 +254,7 @@ public class AlternativeAuthIntegrationTests : IAsyncLifetime
         public Task<CollegeScheduleSearchDto?> SearchScheduleAsync(string type, string query, DateTime? date, CancellationToken ct = default) =>
             Task.FromResult<CollegeScheduleSearchDto?>(null);
 
-        public Task<CollegeTeacherDto[]> GetTeachersAsync(CancellationToken ct = default) =>
+        public Task<CollegeTeacherDto[]> GetTeachersAsync(CancellationToken ct = default, bool ensureFresh = false) =>
             Task.FromResult(Array.Empty<CollegeTeacherDto>());
 
         public Task<CollegeInfoActionResult> RefreshTeachersAsync(Guid? adminUserId, CancellationToken ct = default) =>

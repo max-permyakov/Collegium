@@ -10,11 +10,13 @@ import { Input } from '../../components/ui/Input';
 import { Avatar } from '../../components/ui/Avatar';
 import { Lightbox } from '../../components/ui/Lightbox';
 import { useAuth } from '../../context/AuthContext';
-import type { CollegeCatalog } from '../../types';
+import type { CollegeCatalog, CollegeFreeAudiences } from '../../types';
 import { FunLoader } from '../../components/ambient/FunLoader';
 import { COLLEGE } from '../../components/ambient/loadPhrases';
+import { formatMoscowDate, formatMoscowDateTime } from '../../utils/datetime';
 
 type SearchType = 'group' | 'teacher' | 'audience';
+type Tab = 'schedule' | 'teachers' | 'groups' | 'audiences' | 'free';
 
 const getError = (err: unknown) => {
   const e = err as { response?: { data?: { message?: string } } };
@@ -34,7 +36,7 @@ export function CollegeInfoPage() {
   const queryClient = useQueryClient();
   const isAdmin = hasPermission('CollegeInfoManage');
 
-  const [tab, setTab] = useState<'schedule' | 'teachers'>('schedule');
+  const [tab, setTab] = useState<Tab>('schedule');
   const [searchType, setSearchType] = useState<SearchType>('group');
   const [query, setQuery] = useState('');
   const [date, setDate] = useState('');
@@ -42,6 +44,9 @@ export function CollegeInfoPage() {
   const [searchError, setSearchError] = useState('');
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [teacherFilter, setTeacherFilter] = useState('');
+  const [groupFilter, setGroupFilter] = useState('');
+  const [audienceFilter, setAudienceFilter] = useState('');
+  const [freeDate, setFreeDate] = useState('');
   const [actionMessage, setActionMessage] = useState('');
 
   const { data: catalog } = useQuery<CollegeCatalog>({
@@ -53,6 +58,17 @@ export function CollegeInfoPage() {
   const { data: teachers, isLoading: teachersLoading } = useQuery({
     queryKey: ['college-teachers'],
     queryFn: async () => (await collegeInfoApi.getTeachers()).data,
+  });
+
+  const {
+    data: freeAudiences,
+    isLoading: freeLoading,
+    isFetching: freeFetching,
+    refetch: refetchFreeAudiences,
+  } = useQuery<CollegeFreeAudiences>({
+    queryKey: ['college-free-audiences', freeDate],
+    queryFn: async () => (await collegeInfoApi.getFreeAudiences(freeDate || undefined)).data,
+    enabled: tab === 'free',
   });
 
   const searchMutation = useMutation({
@@ -80,6 +96,19 @@ export function CollegeInfoPage() {
     },
   });
 
+  const refreshFreeMutation = useMutation({
+    mutationFn: () => adminApi.refreshCollegeFreeAudiences(freeDate || undefined),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['college-free-audiences'] });
+      setActionMessage('Свободные аудитории пересчитаны');
+      notifySuccess('Свободные аудитории пересчитаны');
+    },
+    onError: (err) => {
+      setActionMessage(`Ошибка: ${getError(err)}`);
+      notifyFailure(err, 'Не удалось рассчитать свободные аудитории');
+    },
+  });
+
   const options = useMemo(() => {
     if (!catalog) return [];
     if (searchType === 'group') return catalog.groups;
@@ -99,6 +128,18 @@ export function CollegeInfoPage() {
     );
   }, [teachers, teacherFilter]);
 
+  const filteredGroups = useMemo(() => {
+    const q = groupFilter.trim().toLowerCase();
+    const groups = catalog?.groups ?? [];
+    return q ? groups.filter((g) => g.toLowerCase().includes(q)) : groups;
+  }, [catalog, groupFilter]);
+
+  const filteredAudiences = useMemo(() => {
+    const q = audienceFilter.trim().toLowerCase();
+    const audiences = catalog?.audiences ?? [];
+    return q ? audiences.filter((a) => a.toLowerCase().includes(q)) : audiences;
+  }, [catalog, audienceFilter]);
+
   const handleSearch = (e?: React.FormEvent) => {
     e?.preventDefault();
     setSearchError('');
@@ -114,7 +155,7 @@ export function CollegeInfoPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-dark-text">Информация о колледже</h1>
-          <p className="text-dark-textMuted">Расписание занятий и преподаватели</p>
+          <p className="text-dark-textMuted">Расписание, справочники и свободные аудитории</p>
         </div>
         <div className="flex items-center gap-2">
           <Link to="/college-info/map">
@@ -123,19 +164,22 @@ export function CollegeInfoPage() {
         </div>
       </div>
 
-      <div className="flex gap-2 rounded-xl bg-dark-border/40 p-1 w-fit">
-        <button
-          onClick={() => setTab('schedule')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${tab === 'schedule' ? 'bg-primary-500/20 text-primary-400' : 'text-dark-textMuted hover:text-dark-text'}`}
-        >
-          Расписание
-        </button>
-        <button
-          onClick={() => setTab('teachers')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${tab === 'teachers' ? 'bg-primary-500/20 text-primary-400' : 'text-dark-textMuted hover:text-dark-text'}`}
-        >
-          Преподаватели
-        </button>
+      <div className="flex gap-2 rounded-xl bg-dark-border/40 p-1 w-fit max-w-full overflow-x-auto">
+        {([
+          ['schedule', 'Расписание'],
+          ['teachers', 'Преподаватели'],
+          ['groups', 'Группы'],
+          ['audiences', 'Аудитории'],
+          ['free', 'Свободные аудитории'],
+        ] as const).map(([value, label]) => (
+          <button
+            key={value}
+            onClick={() => setTab(value)}
+            className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${tab === value ? 'bg-primary-500/20 text-primary-400' : 'text-dark-textMuted hover:text-dark-text'}`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {actionMessage && (
@@ -308,6 +352,193 @@ export function CollegeInfoPage() {
           <p className="text-xs text-dark-textMuted">
             Список взят с официального сайта колледжа. Набор дисциплин определяется по расписанию kkepik.
           </p>
+        </>
+      )}
+
+      {tab === 'groups' && (
+        <>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-xs text-dark-textMuted">
+              Всего групп: {catalog?.groups.length ?? 0}
+            </p>
+          </div>
+          <Input
+            value={groupFilter}
+            onChange={(e) => setGroupFilter(e.target.value)}
+            placeholder="Поиск группы"
+          />
+          {filteredGroups.length > 0 ? (
+            <Card>
+              <CardContent className="p-4 sm:p-6 flex flex-wrap gap-2">
+                {filteredGroups.map((group) => (
+                  <Badge key={group} variant="primary">{group}</Badge>
+                ))}
+              </CardContent>
+            </Card>
+          ) : (
+            <Card variant="hover" className="text-center py-12">
+              <p className="text-dark-textMuted">Группы не найдены</p>
+            </Card>
+          )}
+          <p className="text-xs text-dark-textMuted">
+            Справочник групп взят из расписания kkepik.
+          </p>
+        </>
+      )}
+
+      {tab === 'audiences' && (
+        <>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-xs text-dark-textMuted">
+              Всего аудиторий: {catalog?.audiences.length ?? 0}
+            </p>
+            <Link to="/college-info/map">
+              <Button size="sm" variant="secondary">Показать на карте</Button>
+            </Link>
+          </div>
+          <Input
+            value={audienceFilter}
+            onChange={(e) => setAudienceFilter(e.target.value)}
+            placeholder="Поиск аудитории"
+          />
+          {filteredAudiences.length > 0 ? (
+            <Card>
+              <CardContent className="p-4 sm:p-6 flex flex-wrap gap-2">
+                {filteredAudiences.map((audience) => (
+                  <Badge key={audience} variant="info">{audience}</Badge>
+                ))}
+              </CardContent>
+            </Card>
+          ) : (
+            <Card variant="hover" className="text-center py-12">
+              <p className="text-dark-textMuted">Аудитории не найдены</p>
+            </Card>
+          )}
+          <p className="text-xs text-dark-textMuted">
+            Справочник аудиторий взят из расписания kkepik.
+          </p>
+        </>
+      )}
+
+      {tab === 'free' && (
+        <>
+          <Card>
+            <CardContent className="p-4 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="w-full sm:w-48">
+                  <Input
+                    label="Дата"
+                    type="date"
+                    value={freeDate}
+                    onChange={(e) => setFreeDate(e.target.value)}
+                  />
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={freeFetching}
+                  onClick={() => refetchFreeAudiences()}
+                >
+                  Обновить
+                </Button>
+                {isAdmin && (
+                  <Button
+                    size="sm"
+                    loading={refreshFreeMutation.isPending}
+                    onClick={() => refreshFreeMutation.mutate()}
+                  >
+                    Пересчитать
+                  </Button>
+                )}
+              </div>
+              <p className="text-xs text-dark-textMuted">
+                Свободные аудитории рассчитываются по расписанию всех групп. Автоматический
+                расчёт выполняется ежедневно в 18:00 по московскому времени на следующий день.
+              </p>
+            </CardContent>
+          </Card>
+
+          {freeLoading ? (
+            <FunLoader compact pool={COLLEGE} label="Загрузка свободных аудиторий" />
+          ) : !freeAudiences ||
+                (freeAudiences.freeAudiences.length === 0 &&
+                  freeAudiences.occupiedAudiences.length === 0) ? (
+            <Card variant="hover" className="text-center py-12">
+              <p className="text-dark-textMuted">
+                Данных за выбранную дату пока нет. Расчёт появится после автоматического
+                обновления в 18:00.
+              </p>
+            </Card>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                {freeAudiences.date && (
+                  <Badge variant="info">
+                    {formatMoscowDate(freeAudiences.date, {
+                      day: '2-digit',
+                      month: 'long',
+                      year: 'numeric',
+                    })}
+                  </Badge>
+                )}
+                <Badge variant="success">
+                  Свободно: {freeAudiences.freeAudiences.length}
+                </Badge>
+                <Badge variant="danger">
+                  Занято: {freeAudiences.occupiedAudiences.length}
+                </Badge>
+                <span className="text-xs text-dark-textMuted">
+                  Групп проверено: {freeAudiences.groupsChecked}
+                  {freeAudiences.groupsFailed > 0
+                    ? ` (ошибок: ${freeAudiences.groupsFailed})`
+                    : ''}
+                  {` • занятий: ${freeAudiences.lessonsCount}`}
+                </span>
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <Card>
+                  <CardContent className="p-4 sm:p-6">
+                    <h2 className="text-lg font-semibold text-dark-text mb-3">
+                      Свободные аудитории
+                    </h2>
+                    {freeAudiences.freeAudiences.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {freeAudiences.freeAudiences.map((audience) => (
+                          <Badge key={audience} variant="success">{audience}</Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-dark-textMuted text-sm">Свободных аудиторий нет</p>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardContent className="p-4 sm:p-6">
+                    <h2 className="text-lg font-semibold text-dark-text mb-3">
+                      Занятые аудитории
+                    </h2>
+                    {freeAudiences.occupiedAudiences.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {freeAudiences.occupiedAudiences.map((audience) => (
+                          <Badge key={audience} variant="danger">{audience}</Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-dark-textMuted text-sm">Занятых аудиторий нет</p>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
+
+              {freeAudiences.updatedAt && (
+                <p className="text-xs text-dark-textMuted">
+                  Обновлено: {formatMoscowDateTime(freeAudiences.updatedAt)}
+                </p>
+              )}
+            </>
+          )}
         </>
       )}
 

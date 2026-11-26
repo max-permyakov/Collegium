@@ -94,6 +94,49 @@ public class ScheduleApiClient
         return ParseScheduleResponse(json);
     }
 
+    /// <summary>
+    /// Fetches a group schedule while preserving the difference between
+    /// "no schedule for this date" (404) and a transport/server failure.
+    /// The daily free-auditorium job must not interpret an outage as
+    /// "every auditorium is free".
+    /// </summary>
+    public async Task<ScheduleFetchOutcome> GetGroupScheduleOutcomeAsync(string group, DateTime? date = null, CancellationToken ct = default)
+    {
+        var query = $"?group={Uri.EscapeDataString(group)}";
+        if (date.HasValue)
+        {
+            query += $"&date={date.Value:dd.MM.yyyy}";
+        }
+
+        try
+        {
+            using var response = await _httpClient.GetAsync($"/api/schedule/group{query}", ct);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                return new ScheduleFetchOutcome(ScheduleFetchStatus.NotFound, null);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Kkepik schedule for {Group} failed with {Status}", group, response.StatusCode);
+                return new ScheduleFetchOutcome(ScheduleFetchStatus.Failed, null);
+            }
+
+            var json = await response.Content.ReadAsStringAsync(ct);
+            var parsed = ParseScheduleResponse(json);
+            return parsed == null
+                ? new ScheduleFetchOutcome(ScheduleFetchStatus.Failed, null)
+                : new ScheduleFetchOutcome(ScheduleFetchStatus.Success, parsed);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Kkepik schedule request failed for {Group}", group);
+            return new ScheduleFetchOutcome(ScheduleFetchStatus.Failed, null);
+        }
+    }
+
     public async Task<ScheduleResponseDto?> GetTeacherScheduleAsync(string teacher, DateTime? date = null, CancellationToken ct = default)
     {
         var query = $"?teacher={Uri.EscapeDataString(teacher)}";
@@ -193,3 +236,12 @@ public record CatalogDto(
     string[] Teachers,
     string[] Audiences
 );
+
+public enum ScheduleFetchStatus
+{
+    Success,
+    NotFound,
+    Failed
+}
+
+public record ScheduleFetchOutcome(ScheduleFetchStatus Status, ScheduleResponseDto? Schedule);

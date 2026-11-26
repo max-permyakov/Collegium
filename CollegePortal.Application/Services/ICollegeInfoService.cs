@@ -10,7 +10,7 @@ public interface ICollegeInfoService
 
     Task<CollegeScheduleSearchDto?> SearchScheduleAsync(string type, string query, DateTime? date, CancellationToken ct = default);
 
-    Task<CollegeTeacherDto[]> GetTeachersAsync(CancellationToken ct = default);
+    Task<CollegeTeacherDto[]> GetTeachersAsync(CancellationToken ct = default, bool ensureFresh = false);
 
     Task<CollegeInfoActionResult> RefreshTeachersAsync(Guid? adminUserId, CancellationToken ct = default);
 }

@@ -37,3 +37,14 @@ public record CollegeInfoActionResult(
     bool Success,
     string? Error = null
 );
+
+public record CollegeFreeAudiencesDto(
+    DateTime? Date,
+    string[] FreeAudiences,
+    string[] OccupiedAudiences,
+    int GroupsChecked,
+    int GroupsWithSchedule,
+    int GroupsFailed,
+    int LessonsCount,
+    DateTime? UpdatedAt
+);
