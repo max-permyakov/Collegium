@@ -18,6 +18,7 @@ import { fileToAvatarDataUrl } from '../../utils/image';
 import { FunLoader } from '../../components/ambient/FunLoader';
 import { PROFILE } from '../../components/ambient/loadPhrases';
 import { ReferralTab } from './ReferralTab';
+import { CosmeticsTab } from './CosmeticsTab';
 import { ProfileSettingsModal } from '../../components/profile/ProfileSettingsModal';
 import { Nickname } from '../../components/profile/Nickname';
 import { FramedAvatar } from '../../components/profile/FramedAvatar';
@@ -252,7 +253,9 @@ export function ProfilePage() {
     ? 'profile'
     : new URLSearchParams(location.search).get('tab') === 'referrals'
       ? 'referrals'
-      : 'profile';
+      : new URLSearchParams(location.search).get('tab') === 'cosmetics'
+        ? 'cosmetics'
+        : 'profile';
 
   const { data: groups = [] } = useQuery<string[]>({
     queryKey: ['auth', 'groups'],
@@ -425,11 +428,15 @@ export function ProfilePage() {
       {!isAdminView && (
         <TabsList>
           <TabsTrigger value="profile">Профиль</TabsTrigger>
+          <TabsTrigger value="cosmetics">Настройки</TabsTrigger>
           <TabsTrigger value="referrals">Рефералы</TabsTrigger>
         </TabsList>
       )}
       <TabsContent value="referrals" className="space-y-6">
         <ReferralTab />
+      </TabsContent>
+      <TabsContent value="cosmetics" className="space-y-6">
+        <CosmeticsTab />
       </TabsContent>
       <TabsContent value="profile">
         <div className="space-y-6">
