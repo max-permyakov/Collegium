@@ -74,6 +74,7 @@ export function CollegeMap({
     const inner = containerRef.current;
     zoomRef.current = newZoom;
     if (!outer || !inner) {
+      pendingZoomAnchor.current = null;
       setZoom(newZoom);
       return;
     }
@@ -243,14 +244,18 @@ export function CollegeMap({
   return (
     <div
       ref={outerRef}
-      className="overflow-auto rounded-2xl border border-dark-border bg-dark-surface p-2"
+      className="overflow-auto overscroll-contain rounded-2xl border border-dark-border bg-dark-surface p-2 max-h-[72vh]"
+      style={{ touchAction: "pan-x pan-y" }}
     >
       <div
         ref={containerRef}
         className="relative mx-auto"
         style={{
           aspectRatio: `${map.mapWidth} / ${map.mapHeight}`,
-          width: `calc(min(100%, 72vh * ${aspect}) * ${zoom})`,
+          // The height cap above makes this element a real scroll viewport.
+          // Base width is sized so the map exactly fills the available height
+          // (72vh minus 1rem padding and 2px border) at zoom = 1.
+          width: `calc(min(100%, calc((72vh - 1rem - 2px) * ${aspect})) * ${zoom})`,
         }}
       >
         <img
