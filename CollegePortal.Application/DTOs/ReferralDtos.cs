@@ -99,6 +99,7 @@ public record RewardFileResult(
 public record ChatBackgroundDto(
     bool Owned,
     string? Effect,
+    string? Tint,
     int Brightness,
     int Speed,
     int Opacity,
@@ -112,6 +113,7 @@ public record ChatBackgroundDto(
 /// </summary>
 public record SetChatBackgroundRequestDto(
     string? Effect,
+    string? Tint,
     int? Brightness,
     int? Speed,
     int? Opacity,
@@ -123,6 +125,7 @@ public record ChatBackgroundResultDto(
     bool Success,
     string? Error,
     string? Effect = null,
+    string? Tint = null,
     int Brightness = 100,
     int Speed = 100,
     int Opacity = 100,

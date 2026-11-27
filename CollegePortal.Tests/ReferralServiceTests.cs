@@ -498,6 +498,257 @@ public class ReferralServiceTests : IDisposable
         result.Error.Should().Contain("палитре");
     }
 
+    // ── chat background ───────────────────────────────────────────
+
+        [Fact]
+    public async Task SetChatBackgroundAsync_RequiresTheBackgroundPurchase()
+    {
+        var user = NewUser("would-be-decorator");
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+
+        var denied = await _service.SetChatBackgroundAsync(
+            user.Id,
+            new SetChatBackgroundRequestDto(
+                Effect: "matrix",
+                Tint: null,
+                Brightness: 120,
+                Speed: 80,
+                Opacity: 60,
+                ImageDataUrl: null,
+                RemoveImage: null));
+
+        denied.Success.Should().BeFalse();
+        denied.Error.Should().Contain("Фон чата");
+
+        var stored = await _db.Users.AsNoTracking().SingleAsync(u => u.Id == user.Id);
+        stored.ChatBackgroundEffect.Should().BeNull();
+        stored.ChatBackgroundBrightness.Should().Be(100);
+
+        await GrantBackgroundAsync(user.Id);
+
+        var allowed = await _service.SetChatBackgroundAsync(
+            user.Id,
+            new SetChatBackgroundRequestDto(
+                Effect: "MATRIX",
+                Tint: null,
+                Brightness: 120,
+                Speed: 80,
+                Opacity: 60,
+                ImageDataUrl: null,
+                RemoveImage: null));
+
+        allowed.Success.Should().BeTrue();
+        allowed.Effect.Should().Be("matrix");
+        allowed.Brightness.Should().Be(120);
+        allowed.Speed.Should().Be(80);
+        allowed.Opacity.Should().Be(60);
+    }
+
+    [Fact]
+    public async Task SetChatBackgroundAsync_ClampsSettingsToCatalogRanges()
+    {
+        var user = NewUser("clamp-me");
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+        await GrantBackgroundAsync(user.Id);
+
+        var tooHigh = await _service.SetChatBackgroundAsync(
+            user.Id,
+            new SetChatBackgroundRequestDto(
+                null, null, 9_999, 9_999, 9_999, null, null));
+
+        tooHigh.Success.Should().BeTrue();
+        tooHigh.Brightness.Should().Be(ChatBackgroundCatalog.MaxBrightness);
+        tooHigh.Speed.Should().Be(ChatBackgroundCatalog.MaxSpeed);
+        tooHigh.Opacity.Should().Be(ChatBackgroundCatalog.MaxOpacity);
+
+        var tooLow = await _service.SetChatBackgroundAsync(
+            user.Id,
+            new SetChatBackgroundRequestDto(
+                null, null, -50, -50, -50, null, null));
+
+        tooLow.Success.Should().BeTrue();
+        tooLow.Brightness.Should().Be(ChatBackgroundCatalog.MinBrightness);
+        tooLow.Speed.Should().Be(ChatBackgroundCatalog.MinSpeed);
+        tooLow.Opacity.Should().Be(ChatBackgroundCatalog.MinOpacity);
+    }
+
+    [Fact]
+    public async Task SetChatBackgroundAsync_RejectsUnknownEffectButAcceptsReset()
+    {
+        var user = NewUser("effect-tester");
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+        await GrantBackgroundAsync(user.Id);
+
+        var rejected = await _service.SetChatBackgroundAsync(
+            user.Id,
+            new SetChatBackgroundRequestDto(
+                "lava-lamp", null, null, null, null, null, null));
+
+        rejected.Success.Should().BeFalse();
+        rejected.Error.Should().Contain("коллекции");
+        (await _db.Users.AsNoTracking().SingleAsync(u => u.Id == user.Id))
+            .ChatBackgroundEffect.Should().BeNull();
+
+        (await _service.SetChatBackgroundAsync(
+            user.Id,
+            new SetChatBackgroundRequestDto(
+                "aurora", null, null, null, null, null, null)))
+            .Effect.Should().Be("aurora");
+
+        // "none" is the documented way for the client to clear the effect.
+        var cleared = await _service.SetChatBackgroundAsync(
+            user.Id,
+            new SetChatBackgroundRequestDto(
+                "none", null, null, null, null, null, null));
+
+        cleared.Success.Should().BeTrue();
+        cleared.Effect.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SetChatBackgroundAsync_StoresAndClearsTheTint()
+    {
+        var user = NewUser("tinter");
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+        await GrantBackgroundAsync(user.Id);
+
+        var rejected = await _service.SetChatBackgroundAsync(
+            user.Id,
+            new SetChatBackgroundRequestDto(
+                null, "ultraviolet", null, null, null, null, null));
+
+        rejected.Success.Should().BeFalse();
+        rejected.Error.Should().Contain("палитре");
+
+        var tinted = await _service.SetChatBackgroundAsync(
+            user.Id,
+            new SetChatBackgroundRequestDto(
+                Effect: "stars", Tint: "VIOLET", Brightness: null,
+                Speed: null, Opacity: null, ImageDataUrl: null, RemoveImage: null));
+
+        tinted.Success.Should().BeTrue();
+        tinted.Tint.Should().Be("violet");
+        (await _db.Users.AsNoTracking().SingleAsync(u => u.Id == user.Id))
+            .ChatBackgroundTint.Should().Be("violet");
+
+        // The tint survives an effect-only update.
+        var effectOnly = await _service.SetChatBackgroundAsync(
+            user.Id,
+            new SetChatBackgroundRequestDto(
+                "snow", null, null, null, null, null, null));
+
+        effectOnly.Tint.Should().Be("violet");
+
+        // "auto" restores each effect's native colours.
+        var restored = await _service.SetChatBackgroundAsync(
+            user.Id,
+            new SetChatBackgroundRequestDto(
+                null, "auto", null, null, null, null, null));
+
+        restored.Success.Should().BeTrue();
+        restored.Tint.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SetChatBackgroundAsync_ValidatesAndServesTheCustomImage()
+    {
+        var user = NewUser("photographer");
+        var stranger = NewUser("no-photo");
+        _db.Users.AddRange(user, stranger);
+        await _db.SaveChangesAsync();
+        await GrantBackgroundAsync(user.Id);
+        await GrantBackgroundAsync(stranger.Id);
+
+        var malformed = await _service.SetChatBackgroundAsync(
+            user.Id,
+            new SetChatBackgroundRequestDto(
+                null, null, null, null, null, "not-a-data-url", null));
+
+        malformed.Success.Should().BeFalse();
+        malformed.Error.Should().Contain("Некорректный");
+
+        var wrongType = await _service.SetChatBackgroundAsync(
+            user.Id,
+            new SetChatBackgroundRequestDto(
+                null, null, null, null, null, "data:text/plain;base64,aGVsbG8=", null));
+
+        wrongType.Success.Should().BeFalse();
+        wrongType.Error.Should().Contain("JPEG");
+
+        // A one-pixel PNG: valid data URL that must decode and round-trip.
+        var png =
+            "data:image/png;base64,"
+            + "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==";
+
+        var stored = await _service.SetChatBackgroundAsync(
+            user.Id,
+            new SetChatBackgroundRequestDto(
+                null, null, null, null, null, png, null));
+
+        stored.Success.Should().BeTrue();
+        stored.HasImage.Should().BeTrue();
+        stored.ImageUpdatedAt.Should().NotBeNull();
+
+        var image = await _service.GetChatBackgroundImageAsync(user.Id);
+        image.Should().NotBeNull();
+        image!.ContentType.Should().Be("image/png");
+        image.Bytes.Should().NotBeEmpty();
+        image.UpdatedAt.Should().Be(stored.ImageUpdatedAt);
+
+        // The image is owner-only, exactly like the reward file download.
+        (await _service.GetChatBackgroundImageAsync(stranger.Id)).Should().BeNull();
+
+        var removed = await _service.SetChatBackgroundAsync(
+            user.Id,
+            new SetChatBackgroundRequestDto(
+                null, null, null, null, null, null, true));
+
+        removed.Success.Should().BeTrue();
+        removed.HasImage.Should().BeFalse();
+        (await _service.GetChatBackgroundImageAsync(user.Id)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetChatBackgroundAsync_ReportsOwnershipAndDefaults()
+    {
+        var user = NewUser("reader");
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+
+        var beforePurchase = await _service.GetChatBackgroundAsync(user.Id);
+
+        beforePurchase.Should().NotBeNull();
+        beforePurchase!.Owned.Should().BeFalse();
+        beforePurchase.Effect.Should().BeNull();
+        beforePurchase.Tint.Should().BeNull();
+        beforePurchase.Brightness.Should().Be(100);
+        beforePurchase.Speed.Should().Be(100);
+        beforePurchase.Opacity.Should().Be(100);
+        beforePurchase.HasImage.Should().BeFalse();
+
+        await GrantBackgroundAsync(user.Id);
+
+        (await _service.GetChatBackgroundAsync(user.Id))!.Owned.Should().BeTrue();
+        (await _service.GetChatBackgroundAsync(Guid.NewGuid())).Should().BeNull();
+    }
+
+    /// <summary>Grants the chat background purchase to a user.</summary>
+    private async Task GrantBackgroundAsync(Guid userId)
+    {
+        _db.UserPurchases.Add(new UserPurchase
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            ItemCode = ReferralShopCatalog.ChatBackground,
+            PricePaid = 3
+        });
+        await _db.SaveChangesAsync();
+    }
+
     private static ApplicationUser NewUser(string name)
     {
         var id = Guid.NewGuid();

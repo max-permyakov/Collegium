@@ -8,6 +8,20 @@ public record ChatBackgroundEffectDefinition(
 );
 
 /// <summary>
+/// A tint palette entry. Effects use the tint's two hex stops to build their
+/// own gradients, so one effect can render emerald rain or violet rain without
+/// a separate code per combination.
+/// </summary>
+public record ChatBackgroundTintDefinition(
+    string Code,
+    string Title,
+    // Primary colour, hex.
+    string Primary,
+    // Secondary colour used for gradients and the trailing edge.
+    string Secondary
+);
+
+/// <summary>
 /// Code-defined chat background effects. The server only validates and stores
 /// the selected code; the actual animation is rendered by the web client.
 /// Codes are stored in <c>ApplicationUser.ChatBackgroundEffect</c> and are a
@@ -36,8 +50,8 @@ public static class ChatBackgroundCatalog
             "Столбцы символов стекают сверху вниз, как в «Матрице»."),
         new(
             "stars",
-            "Падающие звёзды",
-            "Редкие звёзды прочерчивают ночное небо и растворяются."),
+            "Звёздное небо",
+            "Ночное небо с мерцающими звёздами и падающими метеорами."),
         new(
             "snow",
             "Снегопад",
@@ -56,10 +70,34 @@ public static class ChatBackgroundCatalog
             "Волны света медленно переливаются за сообщениями.")
     ];
 
+    /// <summary>
+    /// Tint palettes. <c>auto</c> keeps each effect's native colours; every
+    /// other entry recolours the whole effect.
+    /// </summary>
+    public static readonly ChatBackgroundTintDefinition[] Tints =
+    [
+        new("auto", "Как задумано", "#4ade80", "#bbf7d0"),
+        new("emerald", "Изумруд", "#34d399", "#a7f3d0"),
+        new("cyan", "Лазурь", "#22d3ee", "#bae6fd"),
+        new("violet", "Фиалка", "#a78bfa", "#ddd6fe"),
+        new("rose", "Роза", "#fb7185", "#fecdd3"),
+        new("amber", "Янтарь", "#fbbf24", "#fde68a"),
+        new("ice", "Лёд", "#e2e8f0", "#94a3b8")
+    ];
+
+    public const string DefaultTint = "auto";
+
     public static bool IsKnownEffect(string? code) =>
         Effects.Any(effect => string.Equals(effect.Code, code, StringComparison.OrdinalIgnoreCase));
 
     public static ChatBackgroundEffectDefinition? FindEffect(string? code) =>
         Effects.FirstOrDefault(effect =>
             string.Equals(effect.Code, code, StringComparison.OrdinalIgnoreCase));
+
+    public static bool IsKnownTint(string? code) =>
+        Tints.Any(tint => string.Equals(tint.Code, code, StringComparison.OrdinalIgnoreCase));
+
+    public static ChatBackgroundTintDefinition? FindTint(string? code) =>
+        Tints.FirstOrDefault(tint =>
+            string.Equals(tint.Code, code, StringComparison.OrdinalIgnoreCase));
 }

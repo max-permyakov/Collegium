@@ -48,6 +48,12 @@ public class ApplicationUser : IdentityUser<Guid>
     /// </summary>
     public string? ChatBackgroundEffect { get; set; }
 
+    /// <summary>
+    /// Selected tint code from <c>ChatBackgroundCatalog.Tints</c>; null means
+    /// each effect keeps its own native colours.
+    /// </summary>
+    public string? ChatBackgroundTint { get; set; }
+
     /// <summary>Effect brightness in percent (100 = neutral).</summary>
     public int ChatBackgroundBrightness { get; set; } = 100;
 

@@ -59,6 +59,7 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
             entity.Property(e => e.NicknameColor).HasMaxLength(20);
             entity.Property(e => e.AvatarFrameColor).HasMaxLength(20);
             entity.Property(e => e.ChatBackgroundEffect).HasMaxLength(20);
+            entity.Property(e => e.ChatBackgroundTint).HasMaxLength(20);
             entity.Property(e => e.ChatBackgroundImageDataUrl).HasMaxLength(3_000_000);
             entity.Property(e => e.ChatBackgroundBrightness).HasDefaultValue(100);
             entity.Property(e => e.ChatBackgroundSpeed).HasDefaultValue(100);

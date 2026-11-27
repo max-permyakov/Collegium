@@ -416,6 +416,7 @@ public class ReferralService : IReferralService
             .Select(u => new
             {
                 u.ChatBackgroundEffect,
+                u.ChatBackgroundTint,
                 u.ChatBackgroundBrightness,
                 u.ChatBackgroundSpeed,
                 u.ChatBackgroundOpacity,
@@ -435,6 +436,7 @@ public class ReferralService : IReferralService
         return new ChatBackgroundDto(
             owned,
             user.ChatBackgroundEffect,
+            user.ChatBackgroundTint,
             user.ChatBackgroundBrightness,
             user.ChatBackgroundSpeed,
             user.ChatBackgroundOpacity,
@@ -475,6 +477,25 @@ public class ReferralService : IReferralService
                     return ChatBackgroundFailure("Такого фона нет в коллекции");
 
                 user.ChatBackgroundEffect = effect.Code;
+            }
+
+            changed = true;
+        }
+
+        if (request.Tint is not null)
+        {
+            if (string.IsNullOrWhiteSpace(request.Tint)
+                || string.Equals(request.Tint, ChatBackgroundCatalog.DefaultTint, StringComparison.OrdinalIgnoreCase))
+            {
+                user.ChatBackgroundTint = null;
+            }
+            else
+            {
+                var tint = ChatBackgroundCatalog.FindTint(request.Tint);
+                if (tint is null)
+                    return ChatBackgroundFailure("Такого цвета нет в палитре");
+
+                user.ChatBackgroundTint = tint.Code;
             }
 
             changed = true;
@@ -539,6 +560,7 @@ public class ReferralService : IReferralService
             true,
             null,
             user.ChatBackgroundEffect,
+            user.ChatBackgroundTint,
             user.ChatBackgroundBrightness,
             user.ChatBackgroundSpeed,
             user.ChatBackgroundOpacity,
