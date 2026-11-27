@@ -36,8 +36,7 @@ import {
   type RecordingSession,
 } from './recording';
 import type { ChatAttachmentKind, ChatDto, ChatListItemDto, ChatMessageDto, ChatMessageKind, ChatPresenceDto } from '../../types/chats';
-import type { ChatBackgroundDto } from '../../types';
-import { referralsApi } from '../../services/api';
+import { useChatBackground } from '../../hooks/useChatBackground';
 import { ChatBackground } from '../../components/chat/ChatBackground';
 import { ChatBackgroundSettings } from '../../components/chat/ChatBackgroundSettings';
 import { FunLoader } from '../../components/ambient/FunLoader';
@@ -688,16 +687,8 @@ export function ChatConversation({
   const [infoTab, setInfoTab] = useState<InfoTabId>('profile');
   const [backgroundOpen, setBackgroundOpen] = useState(false);
 
-  const chatBgQuery = useQuery<ChatBackgroundDto>({
-    queryKey: ['referrals', 'chat-background'],
-    queryFn: async () => (await referralsApi.getChatBackground()).data,
-    enabled: Boolean(user),
-    staleTime: 60_000,
-  });
-
-  const chatBgImageUrl = chatBgQuery.data?.hasImage
-    ? referralsApi.chatBackgroundImageUrl(chatBgQuery.data.imageUpdatedAt)
-    : null;
+  const chatBgQuery = useChatBackground({ enabled: Boolean(user) });
+  const chatBgImageUrl = chatBgQuery.imageUrl;
   /** Сообщение, к которому нужно прокрутить ленту после загрузки окна. */
   const [pendingJumpId, setPendingJumpId] = useState<number | null>(null);
   const [highlightId, setHighlightId] = useState<number | null>(null);
@@ -1884,6 +1875,7 @@ export function ChatConversation({
         {chatBgQuery.data?.owned && (
           <ChatBackground
             effect={chatBgQuery.data.effect}
+            tint={chatBgQuery.data.tint}
             brightness={chatBgQuery.data.brightness}
             speed={chatBgQuery.data.speed}
             opacity={chatBgQuery.data.opacity}

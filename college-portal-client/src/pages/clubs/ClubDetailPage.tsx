@@ -27,6 +27,8 @@ import { extractLinks } from '../../utils/links';
 import { notifyFailure, notifySuccess } from '../../utils/notify';
 import { shortName } from '../../utils/names';
 import { fileToAvatarDataUrl } from '../../utils/image';
+import { useChatBackground } from '../../hooks/useChatBackground';
+import { ChatBackground } from '../../components/chat/ChatBackground';
 import type { ClubDetailDto, ClubMessageDto, UpdateClubDto } from '../../types';
 import { FunLoader } from '../../components/ambient/FunLoader';
 import { CHATS } from '../../components/ambient/loadPhrases';
@@ -176,6 +178,7 @@ export function ClubDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const chatBg = useChatBackground({ enabled: Boolean(user) });
 
   const [error, setError] = useState('');
   const [messageText, setMessageText] = useState('');
@@ -805,40 +808,52 @@ export function ClubDetailPage() {
       {canSeeChat ? (
         <>
           {/* Лента сообщений на всю высоту панели */}
-          <div
-            ref={chatContainerRef}
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              isAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100;
-            }}
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3 px-3 pt-3 lg:px-0 lg:pr-1"
-          >
-            {hasOlder && (messages?.length ?? 0) >= MESSAGE_PAGE_SIZE && (
-              <div className="text-center pb-1">
-                <Button variant="ghost" size="sm" loading={olderLoading} onClick={loadOlder}>
-                  Показать более ранние сообщения
-                </Button>
-              </div>
+          <div className="relative flex-1 min-h-0">
+            {chatBg.active && (
+              <ChatBackground
+                effect={chatBg.data?.effect}
+                tint={chatBg.data?.tint}
+                brightness={chatBg.data?.brightness}
+                speed={chatBg.data?.speed}
+                opacity={chatBg.data?.opacity}
+                imageUrl={chatBg.imageUrl}
+              />
             )}
-            {messages && messages.length > 0 ? (
-              messages.map((m) => (
-                <MessageRow
-                  key={m.id}
-                  message={m}
-                  avatar={memberAvatars.get(m.userId)}
-                  canManage={club.canManage}
-                  currentUserId={user?.id}
-                  highlighted={m.id === highlightId}
-                  onDelete={handleDeleteMessage}
-                  onEdit={handleEditMessage}
-                  onAvatarClick={handleAvatarClick}
-                />
-              ))
-            ) : (
-              <p className="text-sm text-dark-textMuted text-center py-10 px-4">
-                Сообщений пока нет. Напишите первым!
-              </p>
-            )}
+            <div
+              ref={chatContainerRef}
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                isAtBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100;
+              }}
+              className="absolute inset-0 overflow-y-auto overscroll-contain space-y-3 px-3 pt-3 lg:px-0 lg:pr-1"
+            >
+              {hasOlder && (messages?.length ?? 0) >= MESSAGE_PAGE_SIZE && (
+                <div className="text-center pb-1">
+                  <Button variant="ghost" size="sm" loading={olderLoading} onClick={loadOlder}>
+                    Показать более ранние сообщения
+                  </Button>
+                </div>
+              )}
+              {messages && messages.length > 0 ? (
+                messages.map((m) => (
+                  <MessageRow
+                    key={m.id}
+                    message={m}
+                    avatar={memberAvatars.get(m.userId)}
+                    canManage={club.canManage}
+                    currentUserId={user?.id}
+                    highlighted={m.id === highlightId}
+                    onDelete={handleDeleteMessage}
+                    onEdit={handleEditMessage}
+                    onAvatarClick={handleAvatarClick}
+                  />
+                ))
+              ) : (
+                <p className="text-sm text-dark-textMuted text-center py-10 px-4">
+                  Сообщений пока нет. Напишите первым!
+                </p>
+              )}
+            </div>
           </div>
 
           {/* Композер как в обычном чате */}

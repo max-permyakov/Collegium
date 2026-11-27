@@ -4,7 +4,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { referralsApi } from '../../services/api';
 import { ChatBackground } from './ChatBackground';
-import { CHAT_BACKGROUND_EFFECTS, CHAT_BACKGROUND_LIMITS } from '../../utils/chatBackground';
+import {
+  CHAT_BACKGROUND_EFFECTS,
+  CHAT_BACKGROUND_LIMITS,
+  CHAT_BACKGROUND_TINTS,
+} from '../../utils/chatBackground';
 import { fileToChatBackgroundDataUrl } from '../../utils/image';
 import { Button } from '../ui/Button';
 import type { ChatBackgroundDto, SetChatBackgroundRequest } from '../../types';
@@ -32,6 +36,7 @@ export function ChatBackgroundSettings() {
   // Optimistic mirror so the preview reacts before the round-trip finishes.
   const [preview, setPreview] = useState<{
     effect?: string | null;
+    tint?: string | null;
     brightness?: number;
     speed?: number;
     opacity?: number;
@@ -84,9 +89,12 @@ export function ChatBackgroundSettings() {
   };
 
   const resetAll = () => {
-    setPreview({ effect: null, brightness: 100, speed: 100, opacity: 100 });
+    setPreview({ effect: null, tint: null, brightness: 100, speed: 100, opacity: 100 });
+    // `null` для сервера означает «не менять» — сброс эффекта передаётся как
+    // `"none"`, а сброс цвета как `"auto"`.
     commit.mutate({
-      effect: null,
+      effect: 'none',
+      tint: 'auto',
       brightness: 100,
       speed: 100,
       opacity: 100,
@@ -112,8 +120,8 @@ export function ChatBackgroundSettings() {
       <div className="space-y-3">
         <p className="text-sm leading-relaxed text-dark-textMuted">
           Фон чата — платная косметика. Купите его в магазине наград за KepkaCoin, и вам
-          откроются шесть анимированных эффектов, настройка яркости, скорости и
-          прозрачности, а также возможность загрузить своё изображение.
+          откроются шесть анимированных эффектов, палитра цветов, настройка яркости,
+          скорости и прозрачности, а также возможность загрузить своё изображение.
         </p>
         <Link to="/profile?tab=referrals" className="btn btn-primary inline-flex items-center gap-1">
           Перейти в магазин
@@ -123,6 +131,7 @@ export function ChatBackgroundSettings() {
   }
 
   const effect = preview.effect !== undefined ? preview.effect : data.effect;
+  const tint = preview.tint !== undefined ? preview.tint : data.tint ?? 'auto';
   const brightness = preview.brightness ?? data.brightness;
   const speed = preview.speed ?? data.speed;
   const opacity = preview.opacity ?? data.opacity;
@@ -133,8 +142,17 @@ export function ChatBackgroundSettings() {
 
   const pickEffect = (code: string | null) => {
     setPreview((prev) => ({ ...prev, effect: code }));
-    commit.mutate({ effect: code });
+    // Сервер понимает `null` как «поле не передано», поэтому очистка эффекта
+    // идёт явной строкой `"none"`.
+    commit.mutate({ effect: code ?? 'none' });
   };
+
+  const pickTint = (code: string) => {
+    setPreview((prev) => ({ ...prev, tint: code }));
+    commit.mutate({ tint: code });
+  };
+
+  const isOff = effect === null || effect === undefined;
 
   return (
     <div className="space-y-4">
@@ -142,6 +160,7 @@ export function ChatBackgroundSettings() {
       <div className="relative h-44 overflow-hidden rounded-2xl border border-dark-border bg-dark-bg">
         <ChatBackground
           effect={effect}
+          tint={tint}
           brightness={brightness}
           speed={speed}
           opacity={opacity}
@@ -159,13 +178,13 @@ export function ChatBackgroundSettings() {
 
       {/* ── effects ────────────────────────────────────────── */}
       <p className="text-xs font-medium tracking-wide text-dark-textMuted">Эффекты</p>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
         <button
           type="button"
-          aria-pressed={effect === null || effect === undefined}
+          aria-pressed={isOff}
           onClick={() => pickEffect(null)}
-          className={`flex w-24 flex-col items-center justify-center gap-0.5 rounded-2xl border px-2 py-2 text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
-            effect === null || effect === undefined
+          className={`flex flex-col items-center justify-center gap-0.5 rounded-2xl border px-2 py-2 text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+            isOff
               ? 'border-dark-text bg-dark-card font-semibold text-dark-text'
               : 'border-dark-border bg-dark-bg text-dark-textMuted hover:border-amber-300/40'
           }`}
@@ -185,19 +204,58 @@ export function ChatBackgroundSettings() {
               aria-pressed={selected}
               title={option.description}
               onClick={() => pickEffect(option.code)}
-              className={`flex w-24 flex-col items-center justify-center gap-0.5 rounded-2xl border px-2 py-2 text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-2xl border px-2 py-2 text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
                 selected
                   ? 'border-dark-text bg-primary-500/15 font-semibold text-dark-text ring-2 ring-primary-500'
                   : 'border-dark-border bg-dark-bg text-dark-textMuted hover:border-amber-300/40'
               }`}
             >
               <span className="block text-lg" aria-hidden="true">
-                {CHAT_BACKGROUND_ICONS[option.code] ?? '🌌'}
+                {option.icon}
               </span>
               <span className="text-center leading-tight">{option.title}</span>
             </button>
           );
         })}
+      </div>
+
+      {/* ── tint ───────────────────────────────────────────── */}
+      <div className="space-y-1.5">
+        <p className="text-xs font-medium tracking-wide text-dark-textMuted">Цвет</p>
+        <div className="flex flex-wrap gap-2">
+          {CHAT_BACKGROUND_TINTS.map((option) => {
+            const selected = tint === option.code;
+            return (
+              <button
+                key={option.code}
+                type="button"
+                aria-label={option.title}
+                aria-pressed={selected}
+                title={option.title}
+                disabled={isOff}
+                onClick={() => pickTint(option.code)}
+                className={`flex h-9 w-9 items-center justify-center rounded-full border-2 transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-40 ${
+                  selected ? 'scale-110 border-white' : 'border-dark-border'
+                }`}
+                style={{
+                  // `auto` shows a blend of the native palettes so it reads as
+                  // "each effect in its own colour" rather than one flat swatch.
+                  background:
+                    option.code === 'auto'
+                      ? 'conic-gradient(from 0deg, #22c55e, #38bdf8, #a78bfa, #fbbf24, #e2e8f0, #22c55e)'
+                      : `linear-gradient(135deg, ${option.primary}, ${option.secondary})`,
+                }}
+              >
+                <span className="sr-only">{option.title}</span>
+              </button>
+            );
+          })}
+        </div>
+        {isOff && (
+          <p className="text-xs text-dark-textMuted">
+            Выберите эффект, чтобы менять его цвет.
+          </p>
+        )}
       </div>
 
       {/* ── sliders ────────────────────────────────────────── */}
@@ -267,15 +325,6 @@ export function ChatBackgroundSettings() {
     </div>
   );
 }
-
-const CHAT_BACKGROUND_ICONS: Record<string, string> = {
-  matrix: '🌧️',
-  stars: '✨',
-  snow: '❄️',
-  bubbles: '🫧',
-  fireflies: '🪲',
-  aurora: '🌌',
-};
 
 // ═══════════════════════════════════════════════════════════════════
 //  Range slider: local state for instant drag, commit on release

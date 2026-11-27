@@ -75,6 +75,7 @@ export interface CosmeticsResultDto {
 export interface ChatBackgroundDto {
   owned: boolean;
   effect?: string | null;
+  tint?: string | null;
   brightness: number;
   speed: number;
   opacity: number;
@@ -85,6 +86,7 @@ export interface ChatBackgroundDto {
 /** Partial update: omitted fields stay unchanged on the server. */
 export interface SetChatBackgroundRequest {
   effect?: string | null;
+  tint?: string | null;
   brightness?: number | null;
   speed?: number | null;
   opacity?: number | null;
@@ -96,6 +98,7 @@ export interface ChatBackgroundResultDto {
   success: boolean;
   error?: string | null;
   effect?: string | null;
+  tint?: string | null;
   brightness: number;
   speed: number;
   opacity: number;
