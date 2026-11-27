@@ -26,7 +26,11 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8080
       TZ: Europe/Moscow
-      ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=${POSTGRES_DB:-CollegePortal};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable"
+      # POSTGRES_HOST exists so a deployment can point at an external database
+      # from .env instead of editing this file. Keep the default `db` for the
+      # bundled container; set POSTGRES_HOST=<ip> only when the database lives
+      # elsewhere (docker compose creates the `db` service but nothing uses it).
+      ConnectionStrings__DefaultConnection: "Host=${POSTGRES_HOST:-db};Port=5432;Database=${POSTGRES_DB:-CollegePortal};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable"
       Jwt__Key: ${JWT_KEY:?set JWT_KEY in .env}
       Admin__Email: ${ADMIN_EMAIL}
       Admin__Password: ${ADMIN_PASSWORD}

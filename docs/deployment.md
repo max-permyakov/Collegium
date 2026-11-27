@@ -199,6 +199,24 @@ docker compose up -d
 Собрать на сервере (если CI недоступен или вы правили код локально):
 `docker compose up -d --build`.
 
+### Если база данных на другом хосте
+
+Не правьте `docker-compose.yml`: этот файл отслеживается git, и любая ручная
+правка блокирует следующий `git pull` (`Your local changes ... would be
+overwritten by merge`). Вместо этого задайте хост в `.env`:
+
+```dotenv
+POSTGRES_HOST=100.93.145.55
+```
+
+Строка подключения собирается из `POSTGRES_HOST`, `POSTGRES_USER`,
+`POSTGRES_DB` и `POSTGRES_PASSWORD` при каждом `docker compose up`, поэтому
+смена хоста или пароля не требует правки отслеживаемых файлов. `.env` в
+`.gitignore` — секреты туда не попадают.
+
+Если база вынесена наружу, контейнер `db` из `docker-compose.yml` больше не
+нужен; остановить его можно через `docker compose up -d --scale db=0`.
+
 ## 6. Резервное копирование
 
 Данные PostgreSQL лежат в томе `pgdata`. Сделать дамп:
