@@ -4,21 +4,23 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { referralsApi } from '../../services/api';
 import { ChatBackground } from './ChatBackground';
-import {
-  CHAT_BACKGROUND_EFFECTS,
-  CHAT_BACKGROUND_LIMITS,
-} from '../../utils/chatBackground';
+import { CHAT_BACKGROUND_EFFECTS, CHAT_BACKGROUND_LIMITS } from '../../utils/chatBackground';
 import { fileToChatBackgroundDataUrl } from '../../utils/image';
 import { Button } from '../ui/Button';
 import type { ChatBackgroundDto, SetChatBackgroundRequest } from '../../types';
 
 /**
- * Shared chat background controls used in the profile tab and in the chat
- * detail page modal. Fetches its own settings via react-query key
- * {@code ['referrals','chat-background']}.
+ * Shared chat background controls used in the profile settings tab and in the
+ * chat detail page modal. Owns its query key `['referrals','chat-background']`.
+ *
+ * All hooks run unconditionally on every render: an early return (loading,
+ * error, not owned) must never change the hook order, otherwise React throws
+ * "Rendered more hooks than during the previous render" the moment the data
+ * arrives. Slider state therefore lives in the `RangeInput` child component.
  */
 export function ChatBackgroundSettings() {
   const queryClient = useQueryClient();
+
   const query = useQuery<ChatBackgroundDto>({
     queryKey: ['referrals', 'chat-background'],
     queryFn: async () => (await referralsApi.getChatBackground()).data,
@@ -27,34 +29,42 @@ export function ChatBackgroundSettings() {
 
   const data = query.data;
 
-  // ── mutation ─────────────────────────────────────────────────
+  // Optimistic mirror so the preview reacts before the round-trip finishes.
+  const [preview, setPreview] = useState<{
+    effect?: string | null;
+    brightness?: number;
+    speed?: number;
+    opacity?: number;
+  }>({});
+
   const commit = useMutation({
     mutationFn: (payload: SetChatBackgroundRequest) =>
       referralsApi.setChatBackground(payload),
     onSuccess: async (response) => {
       if (!response.data.success) {
         toast.error(response.data.error || 'Не удалось сохранить');
+        setPreview({});
         return;
       }
+      // Refetch first: clearing the optimistic mirror before fresh data lands
+      // would make the controls jump back to the old value for one frame.
       await queryClient.invalidateQueries({ queryKey: ['referrals', 'chat-background'] });
-      // Also invalidate the chat-page query so the live background updates.
-      await queryClient.invalidateQueries({ queryKey: ['referrals', 'chat-background-image'] });
+      await queryClient.invalidateQueries({ queryKey: ['profile', 'me'] });
+      setPreview({});
     },
     onError: (error) => {
+      setPreview({});
       const e = error as { response?: { data?: { error?: string } } };
       toast.error(e.response?.data?.error || 'Не удалось сохранить');
     },
   });
 
-  const commitValue = (payload: SetChatBackgroundRequest) => commit.mutate(payload);
-
-  // ── image upload ─────────────────────────────────────────────
-  const imageUploadingRef = useRef(false);
+  const [uploading, setUploading] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
   const handleImageFile = async (file: File) => {
-    if (imageUploadingRef.current || !file) return;
-    imageUploadingRef.current = true;
+    if (uploading || !file) return;
+    setUploading(true);
     try {
       const dataUrl = await fileToChatBackgroundDataUrl(file);
       await commit.mutateAsync({ imageDataUrl: dataUrl });
@@ -64,39 +74,34 @@ export function ChatBackgroundSettings() {
         error instanceof Error ? error.message : 'Не удалось загрузить изображение';
       toast.error(msg);
     } finally {
-      imageUploadingRef.current = false;
+      setUploading(false);
       if (imageInputRef.current) imageInputRef.current.value = '';
     }
   };
 
-  const removeImage = async () => {
-    try {
-      await commit.mutateAsync({ removeImage: true });
-      toast.success('Фоновое изображение удалено');
-    } catch {
-      toast.error('Не удалось удалить изображение');
-    }
+  const removeImage = () => {
+    commit.mutate({ removeImage: true });
   };
 
   const resetAll = () => {
-    void commit.mutateAsync({
+    setPreview({ effect: null, brightness: 100, speed: 100, opacity: 100 });
+    commit.mutate({
       effect: null,
       brightness: 100,
       speed: 100,
       opacity: 100,
       removeImage: true,
     });
-    toast.success('Настройки сброшены');
   };
 
-  // ── guard: loading / error / not owned ───────────────────────
+  // ── guards (after every hook) ────────────────────────────────
   if (query.isLoading) {
-    return <p className="text-sm text-dark-textMuted py-4 text-center">Загрузка...</p>;
+    return <p className="py-4 text-center text-sm text-dark-textMuted">Загрузка...</p>;
   }
 
   if (!data) {
     return (
-      <p className="text-sm text-dark-textMuted py-4 text-center">
+      <p className="py-4 text-center text-sm text-dark-textMuted">
         Не удалось загрузить настройки фона
       </p>
     );
@@ -105,65 +110,73 @@ export function ChatBackgroundSettings() {
   if (!data.owned) {
     return (
       <div className="space-y-3">
-        <p className="text-sm text-dark-textMuted leading-relaxed">
-          Фон чата — платная косметика. Купите его в магазине наград за KepkaCoin,
-          и вам откроются шесть анимированных эффектов, настройка яркости,
-          скорости и прозрачности, а также возможность загрузить своё изображение.
+        <p className="text-sm leading-relaxed text-dark-textMuted">
+          Фон чата — платная косметика. Купите его в магазине наград за KepkaCoin, и вам
+          откроются шесть анимированных эффектов, настройка яркости, скорости и
+          прозрачности, а также возможность загрузить своё изображение.
         </p>
-        <Link
-          to="/profile?tab=referrals"
-          className="btn btn-primary inline-flex items-center gap-1"
-        >
+        <Link to="/profile?tab=referrals" className="btn btn-primary inline-flex items-center gap-1">
           Перейти в магазин
         </Link>
       </div>
     );
   }
 
-  // ── helpers ──────────────────────────────────────────────────
+  const effect = preview.effect !== undefined ? preview.effect : data.effect;
+  const brightness = preview.brightness ?? data.brightness;
+  const speed = preview.speed ?? data.speed;
+  const opacity = preview.opacity ?? data.opacity;
+
   const imageUrl = data.hasImage
     ? referralsApi.chatBackgroundImageUrl(data.imageUpdatedAt)
     : null;
+
+  const pickEffect = (code: string | null) => {
+    setPreview((prev) => ({ ...prev, effect: code }));
+    commit.mutate({ effect: code });
+  };
 
   return (
     <div className="space-y-4">
       {/* ── preview ────────────────────────────────────────── */}
       <div className="relative h-44 overflow-hidden rounded-2xl border border-dark-border bg-dark-bg">
         <ChatBackground
-          effect={data.effect}
-          brightness={data.brightness}
-          speed={data.speed}
-          opacity={data.opacity}
+          effect={effect}
+          brightness={brightness}
+          speed={speed}
+          opacity={opacity}
           imageUrl={imageUrl}
         />
         <div className="pointer-events-none relative flex h-full flex-col items-start justify-end gap-1.5 p-3">
-          <span className="self-start rounded-2xl bg-dark-card/90 px-3 py-1.5 text-xs max-w-[60%]">
+          <span className="max-w-[60%] self-start rounded-2xl bg-dark-card/90 px-3 py-1.5 text-xs">
             Привет! Как дела?
           </span>
-          <span className="self-end rounded-2xl bg-primary-500/90 px-3 py-1.5 text-xs text-white max-w-[60%]">
+          <span className="max-w-[60%] self-end rounded-2xl bg-primary-500/90 px-3 py-1.5 text-xs text-white">
             Отлично, фон просто космос ✨
           </span>
         </div>
       </div>
 
-      {/* ── effect grid ────────────────────────────────────── */}
-      <p className="text-xs font-medium text-dark-textMuted tracking-wide">Эффекты</p>
+      {/* ── effects ────────────────────────────────────────── */}
+      <p className="text-xs font-medium tracking-wide text-dark-textMuted">Эффекты</p>
       <div className="flex flex-wrap gap-1.5">
         <button
           type="button"
-          aria-pressed={data.effect === null || data.effect === undefined}
-          onClick={() => commitValue({ effect: null })}
-          className={`flex flex-col items-center justify-center rounded-2xl border px-3 py-2 text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
-            data.effect === null || data.effect === undefined
-              ? 'border-dark-text bg-dark-card text-dark-text font-semibold'
-              : 'border-dark-border bg-dark-bg text-dark-textMuted'
+          aria-pressed={effect === null || effect === undefined}
+          onClick={() => pickEffect(null)}
+          className={`flex w-24 flex-col items-center justify-center gap-0.5 rounded-2xl border px-2 py-2 text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+            effect === null || effect === undefined
+              ? 'border-dark-text bg-dark-card font-semibold text-dark-text'
+              : 'border-dark-border bg-dark-bg text-dark-textMuted hover:border-amber-300/40'
           }`}
         >
-          <span className="text-lg block">🚫</span>
+          <span className="block text-lg" aria-hidden="true">
+            🚫
+          </span>
           <span>Без эффекта</span>
         </button>
         {CHAT_BACKGROUND_EFFECTS.map((option) => {
-          const selected = data.effect === option.code;
+          const selected = effect === option.code;
           return (
             <button
               key={option.code}
@@ -171,63 +184,58 @@ export function ChatBackgroundSettings() {
               aria-label={option.title}
               aria-pressed={selected}
               title={option.description}
-              onClick={() => commitValue({ effect: option.code })}
-              className={`flex flex-col items-center justify-center rounded-2xl border px-3 py-2 text-xs transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+              onClick={() => pickEffect(option.code)}
+              className={`flex w-24 flex-col items-center justify-center gap-0.5 rounded-2xl border px-2 py-2 text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
                 selected
-                  ? 'ring-2 ring-primary-500 border-dark-text bg-primary-500/15 text-dark-text font-semibold scale-105'
-                  : 'border-dark-border bg-dark-bg text-dark-textMuted hover:border-amber-300/40 hover:scale-105'
+                  ? 'border-dark-text bg-primary-500/15 font-semibold text-dark-text ring-2 ring-primary-500'
+                  : 'border-dark-border bg-dark-bg text-dark-textMuted hover:border-amber-300/40'
               }`}
             >
-              <span className="block text-lg font-mono">
-                {option.code === 'matrix' ? '🌧️'
-                : option.code === 'stars' ? '✨'
-                : option.code === 'snow' ? '❄️'
-                : option.code === 'bubbles' ? '🫧'
-                : option.code === 'fireflies' ? '🪲'
-                : '🌌'}
+              <span className="block text-lg" aria-hidden="true">
+                {CHAT_BACKGROUND_ICONS[option.code] ?? '🌌'}
               </span>
-              <span>{option.title}</span>
+              <span className="text-center leading-tight">{option.title}</span>
             </button>
           );
         })}
       </div>
 
       {/* ── sliders ────────────────────────────────────────── */}
-      <p className="text-xs font-medium text-dark-textMuted tracking-wide">
-        Настройки
-      </p>
+      <p className="text-xs font-medium tracking-wide text-dark-textMuted">Настройки</p>
       <div className="space-y-2">
-        {rangeInput({
-          label: "Яркость",
-          initial: data.brightness,
-          min: CHAT_BACKGROUND_LIMITS.brightness.min,
-          max: CHAT_BACKGROUND_LIMITS.brightness.max,
-          onCommit: (v) => commitValue({ brightness: v }),
-        })}
-        {rangeInput({
-          label: "Скорость",
-          initial: data.speed,
-          min: CHAT_BACKGROUND_LIMITS.speed.min,
-          max: CHAT_BACKGROUND_LIMITS.speed.max,
-          onCommit: (v) => commitValue({ speed: v }),
-        })}
-        {rangeInput({
-          label: "Прозрачность",
-          initial: data.opacity,
-          min: CHAT_BACKGROUND_LIMITS.opacity.min,
-          max: CHAT_BACKGROUND_LIMITS.opacity.max,
-          onCommit: (v) => commitValue({ opacity: v }),
-        })}
+        <RangeInput
+          label="Яркость"
+          value={brightness}
+          confirmed={data.brightness}
+          min={CHAT_BACKGROUND_LIMITS.brightness.min}
+          max={CHAT_BACKGROUND_LIMITS.brightness.max}
+          onPreview={(value) => setPreview((prev) => ({ ...prev, brightness: value }))}
+          onCommit={(value) => commit.mutate({ brightness: value })}
+        />
+        <RangeInput
+          label="Скорость"
+          value={speed}
+          confirmed={data.speed}
+          min={CHAT_BACKGROUND_LIMITS.speed.min}
+          max={CHAT_BACKGROUND_LIMITS.speed.max}
+          onPreview={(value) => setPreview((prev) => ({ ...prev, speed: value }))}
+          onCommit={(value) => commit.mutate({ speed: value })}
+        />
+        <RangeInput
+          label="Прозрачность"
+          value={opacity}
+          confirmed={data.opacity}
+          min={CHAT_BACKGROUND_LIMITS.opacity.min}
+          max={CHAT_BACKGROUND_LIMITS.opacity.max}
+          onPreview={(value) => setPreview((prev) => ({ ...prev, opacity: value }))}
+          onCommit={(value) => commit.mutate({ opacity: value })}
+        />
       </div>
 
       {/* ── custom image ───────────────────────────────────── */}
-      <p className="text-xs font-medium text-dark-textMuted tracking-wide">
-        Своё изображение
-      </p>
-      <div className="flex items-center gap-3">
-        <label
-          className="btn btn-ghost inline-flex items-center gap-1 cursor-pointer text-sm"
-        >
+      <p className="text-xs font-medium tracking-wide text-dark-textMuted">Своё изображение</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="btn btn-ghost inline-flex cursor-pointer items-center gap-1 text-sm">
           <input
             ref={imageInputRef}
             type="file"
@@ -238,22 +246,21 @@ export function ChatBackgroundSettings() {
               if (file) void handleImageFile(file);
             }}
           />
-          {data.hasImage ? 'Заменить' : 'Выбрать файл'}
+          {uploading ? 'Загрузка...' : data.hasImage ? 'Заменить' : 'Выбрать файл'}
         </label>
         {data.hasImage && (
-          <Button variant="ghost" size="sm" onClick={removeImage}>
+          <Button variant="ghost" size="sm" onClick={removeImage} disabled={commit.isPending}>
             Удалить
           </Button>
         )}
       </div>
       <p className="text-xs text-dark-textMuted">
-        Фото размером до 1600&thinsp;px на большей стороне,
-        сжато до ~250&thinsp;КБ.
+        JPEG, PNG или WebP. Фото сжимается до 1600&thinsp;px по большей стороне.
       </p>
 
       {/* ── reset ──────────────────────────────────────────── */}
-      <div className="flex justify-end mt-2">
-        <Button variant="ghost" size="sm" onClick={resetAll}>
+      <div className="mt-2 flex justify-end">
+        <Button variant="ghost" size="sm" onClick={resetAll} disabled={commit.isPending}>
           Сбросить все настройки
         </Button>
       </div>
@@ -261,25 +268,59 @@ export function ChatBackgroundSettings() {
   );
 }
 
+const CHAT_BACKGROUND_ICONS: Record<string, string> = {
+  matrix: '🌧️',
+  stars: '✨',
+  snow: '❄️',
+  bubbles: '🫧',
+  fireflies: '🪲',
+  aurora: '🌌',
+};
+
 // ═══════════════════════════════════════════════════════════════════
-//  Local: range slider component with local state for instant response
+//  Range slider: local state for instant drag, commit on release
 // ═══════════════════════════════════════════════════════════════════
 
 interface RangeInputProps {
   label: string;
-  /** Initial value from the server (used until the user touches the thumb). */
-  initial: number;
+  /** Live value shown by the control (server value or optimistic preview). */
+  value: number;
+  /** Last value the server confirmed; commits only when the user differs. */
+  confirmed: number;
   min: number;
   max: number;
+  onPreview: (value: number) => void;
   onCommit: (value: number) => void;
 }
 
-function rangeInput({ label, initial, min, max, onCommit }: RangeInputProps) {
-  const [val, setVal] = useState(initial);
-  useEffect(() => setVal(initial), [initial]);
+function RangeInput({
+  label,
+  value,
+  confirmed,
+  min,
+  max,
+  onPreview,
+  onCommit,
+}: RangeInputProps) {
+  const [localValue, setLocalValue] = useState(value);
+  // Value waiting to be persisted on release; null means "nothing to commit".
+  const pendingRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (pendingRef.current === null) setLocalValue(value);
+  }, [value]);
+
+  const handleChange = (next: number) => {
+    setLocalValue(next);
+    pendingRef.current = next;
+    onPreview(next);
+  };
 
   const commit = () => {
-    if (val !== initial) onCommit(val);
+    const next = pendingRef.current;
+    pendingRef.current = null;
+    if (next === null || next === confirmed) return;
+    onCommit(next);
   };
 
   return (
@@ -289,9 +330,11 @@ function rangeInput({ label, initial, min, max, onCommit }: RangeInputProps) {
         type="range"
         min={min}
         max={max}
-        value={val}
-        onChange={(e) => setVal(Number(e.target.value))}
+        value={localValue}
+        onChange={(e) => handleChange(Number(e.target.value))}
         onPointerUp={commit}
+        onPointerCancel={commit}
+        onTouchEnd={commit}
         onKeyUp={(e) => {
           if (
             [
@@ -308,11 +351,11 @@ function rangeInput({ label, initial, min, max, onCommit }: RangeInputProps) {
             commit();
           }
         }}
-        onTouchEnd={commit}
+        onBlur={commit}
         className="w-full flex-1 accent-primary-500"
         aria-label={label}
       />
-      <span className="w-8 text-right font-mono shrink-0">{val}%</span>
+      <span className="w-9 shrink-0 text-right font-mono">{localValue}%</span>
     </label>
   );
 }

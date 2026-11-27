@@ -1733,15 +1733,6 @@ export function ChatConversation({
         for (const file of Array.from(e.dataTransfer.files)) sendFile(file);
       }}
     >
-      {chatBgQuery.data?.owned && (
-        <ChatBackground
-          effect={chatBgQuery.data.effect}
-          brightness={chatBgQuery.data.brightness}
-          speed={chatBgQuery.data.speed}
-          opacity={chatBgQuery.data.opacity}
-          imageUrl={chatBgImageUrl}
-        />
-      )}
       {dragOverFiles && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-primary-500/25 backdrop-blur-sm pointer-events-none">
           <div className="px-5 py-3.5 rounded-2xl bg-dark-card border-2 border-dashed border-primary-500 text-primary-400 font-medium shadow-xl">
@@ -1889,11 +1880,21 @@ export function ChatConversation({
       )}
 
       {/* Лента сообщений */}
-      <div
-        ref={chatContainerRef}
-        onScroll={onScroll}
-        className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-2 px-3 pt-3 lg:px-0 lg:pr-1"
-      >
+      <div className="relative flex-1 min-h-0">
+        {chatBgQuery.data?.owned && (
+          <ChatBackground
+            effect={chatBgQuery.data.effect}
+            brightness={chatBgQuery.data.brightness}
+            speed={chatBgQuery.data.speed}
+            opacity={chatBgQuery.data.opacity}
+            imageUrl={chatBgImageUrl}
+          />
+        )}
+        <div
+          ref={chatContainerRef}
+          onScroll={onScroll}
+          className="absolute inset-0 overflow-y-auto overscroll-contain space-y-2 px-3 pt-3 lg:px-0 lg:pr-1"
+        >
         {hasOlder && messageList.length > 0 && (
           <div className="text-center pb-1">
             <Button variant="ghost" size="sm" loading={olderLoading} onClick={() => void loadOlder()}>
@@ -1959,6 +1960,7 @@ export function ChatConversation({
             ↓
           </button>
         )}
+        </div>
       </div>
 
       {/* Запись голосового сообщения (строка над полем ввода) */}

@@ -1,12 +1,27 @@
 /// <reference lib="webworker" />
 
-import { precacheAndRoute, createHandlerBoundToURL } from 'workbox-precaching';
+import { precacheAndRoute, createHandlerBoundToURL, cleanupOutdatedCaches } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 
 declare const self: ServiceWorkerGlobalScope;
 
 // Vite внедрит сюда список файлов для кеширования
 precacheAndRoute(self.__WB_MANIFEST);
+
+// injectManifest не добавляет это сам, в отличие от generateSW. Без skipWaiting
+// новая версия воркера навсегда остаётся в состоянии `waiting` и продолжает
+// отдавать старый precache: index.html ссылается на хеши чанков, которых на
+// сервере уже нет, и страница падает (или показывает прежний билд).
+// cleanupOutdatedCaches убирает записи прошлых сборок из precache.
+cleanupOutdatedCaches();
+
+self.addEventListener('install', () => {
+  void self.skipWaiting();
+});
+
+self.addEventListener('activate', (event: ExtendableEvent) => {
+  event.waitUntil(self.clients.claim());
+});
 
 // SPA-fallback: все навигационные запросы (кроме /api/) отдают index.html
 const handler = createHandlerBoundToURL('/index.html');

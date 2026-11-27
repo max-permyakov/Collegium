@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { referralsApi } from '../../services/api';
@@ -184,14 +185,6 @@ export function ReferralTab() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="font-semibold text-dark-text">{item.title}</h3>
-                        {owned && item.code !== REWARD_REPORT_FORMATTER && (
-                          <a
-                            href="/profile?tab=cosmetics"
-                            className="btn btn-primary text-xs !px-2 !py-0.5"
-                          >
-                            Перейти
-                          </a>
-                        )}
                       </div>
                       <p className="mt-1 text-xs leading-relaxed text-dark-textMuted">
                         {item.description}
@@ -212,12 +205,9 @@ export function ReferralTab() {
                         Скачать
                       </Button>
                     ) : owned ? (
-                      <a
-                        href="/profile?tab=cosmetics"
-                        className="btn btn-primary text-sm"
-                      >
+                      <Link to="/profile?tab=cosmetics" className="btn btn-primary text-sm">
                         Перейти
-                      </a>
+                      </Link>
                     ) : (
                       <Button
                         size="sm"

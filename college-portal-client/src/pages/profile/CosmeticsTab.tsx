@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { referralsApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -146,9 +147,9 @@ export function CosmeticsTab() {
                 ))}
               </div>
               <div className="flex justify-end">
-                <a href="/profile?tab=referrals" className="btn btn-primary text-sm">
+                <Link to="/profile?tab=referrals" className="btn btn-primary text-sm">
                   Перейти в магазин
-                </a>
+                </Link>
               </div>
             </div>
           ) : (
@@ -219,9 +220,9 @@ export function CosmeticsTab() {
                 включая RGB-переливание и северное сияние.
               </p>
               <div className="flex justify-end">
-                <a href="/profile?tab=referrals" className="btn btn-primary text-sm">
+                <Link to="/profile?tab=referrals" className="btn btn-primary text-sm">
                   Перейти в магазин
-                </a>
+                </Link>
               </div>
             </div>
           ) : (
@@ -295,9 +296,9 @@ export function CosmeticsTab() {
                 скрыть или показать здесь в любой момент.
               </p>
               <div className="flex justify-end">
-                <a href="/profile?tab=referrals" className="btn btn-primary text-sm">
+                <Link to="/profile?tab=referrals" className="btn btn-primary text-sm">
                   Перейти в магазин
-                </a>
+                </Link>
               </div>
             </div>
           ) : (
