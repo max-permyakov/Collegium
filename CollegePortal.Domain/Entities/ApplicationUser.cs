@@ -42,6 +42,27 @@ public class ApplicationUser : IdentityUser<Guid>
     /// <summary>Whether reward badges (ambassador, gold) are shown next to the name.</summary>
     public bool ShowBadges { get; set; } = true;
 
+    /// <summary>
+    /// Selected chat background effect code from <c>ChatBackgroundCatalog</c>;
+    /// null means a plain chat background.
+    /// </summary>
+    public string? ChatBackgroundEffect { get; set; }
+
+    /// <summary>Effect brightness in percent (100 = neutral).</summary>
+    public int ChatBackgroundBrightness { get; set; } = 100;
+
+    /// <summary>Effect animation speed in percent (100 = normal).</summary>
+    public int ChatBackgroundSpeed { get; set; } = 100;
+
+    /// <summary>Effect opacity in percent (100 = fully opaque).</summary>
+    public int ChatBackgroundOpacity { get; set; } = 100;
+
+    /// <summary>Custom background image stored as a downscaled data URL.</summary>
+    public string? ChatBackgroundImageDataUrl { get; set; }
+
+    /// <summary>When the custom background image last changed (cache busting).</summary>
+    public DateTime? ChatBackgroundImageUpdatedAt { get; set; }
+
     public StudentProfile? StudentProfile { get; set; }
     public ICollection<UserAuthProvider> AuthProviders { get; set; } = new List<UserAuthProvider>();
 }

@@ -1,5 +1,5 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
-import type { LoginRequest, ScheduleDay, WeekScheduleResponse, KkepikScheduleResponse, GradesResponse, PerformanceResponse, AnnouncementListItem, Announcement, CreateAnnouncementDto, UpdateAnnouncementDto, NewsCommentDto, AchievementDto, AssignmentListItem, Assignment, CreateAssignmentDto, UpdateAssignmentDto, User, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, PublicProfileDto, ClubListDto, ClubDetailDto, ClubMessageDto, CreateClubDto, UpdateClubDto, ClubSearchResultDto, CollegeCatalog, CollegeFreeAudiences, CollegeScheduleSearchResult, CollegeTeacher, CollegeMapDto, BuildingDto, DisciplineDto, MapSearchResultDto, AuditoriumDto, CreateBuildingDto, UpdateBuildingDto, CreateAuditoriumDto, UpdateAuditoriumDto, Permission, AdminPermissionsDto, GroupRating, RatingParticipation, GameLeaderboard, GameScoreSubmission, AppNotification, AppNotificationType, NotificationPreference, ChatDto, ChatListItemDto, ChatMessageDto, ChatPresenceDto, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatAttachmentKind, DiaryCredentialsDto, ReferralSummaryDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, AdminReferralDashboardDto, AdminGrantCoinsResultDto, Word404StateDto, Word404LeaderboardDto, Word404WordDto, CreateWord404WordDto, UpdateWord404WordDto, Word404AdminStatsDto } from '../types';
+import type { LoginRequest, ScheduleDay, WeekScheduleResponse, KkepikScheduleResponse, GradesResponse, PerformanceResponse, AnnouncementListItem, Announcement, CreateAnnouncementDto, UpdateAnnouncementDto, NewsCommentDto, AchievementDto, AssignmentListItem, Assignment, CreateAssignmentDto, UpdateAssignmentDto, User, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, PublicProfileDto, ClubListDto, ClubDetailDto, ClubMessageDto, CreateClubDto, UpdateClubDto, ClubSearchResultDto, CollegeCatalog, CollegeFreeAudiences, CollegeScheduleSearchResult, CollegeTeacher, CollegeMapDto, BuildingDto, DisciplineDto, MapSearchResultDto, AuditoriumDto, CreateBuildingDto, UpdateBuildingDto, CreateAuditoriumDto, UpdateAuditoriumDto, Permission, AdminPermissionsDto, GroupRating, RatingParticipation, GameLeaderboard, GameScoreSubmission, AppNotification, AppNotificationType, NotificationPreference, ChatDto, ChatListItemDto, ChatMessageDto, ChatPresenceDto, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatAttachmentKind, DiaryCredentialsDto, ReferralSummaryDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, ChatBackgroundDto, SetChatBackgroundRequest, ChatBackgroundResultDto, AdminReferralDashboardDto, AdminGrantCoinsResultDto, Word404StateDto, Word404LeaderboardDto, Word404WordDto, CreateWord404WordDto, UpdateWord404WordDto, Word404AdminStatsDto } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5221/api';
 
@@ -231,6 +231,15 @@ export const referralsApi = {
     api.put<NicknameColorResultDto>('/referrals/me/nickname-color', { color }),
   setCosmetics: (data: SetCosmeticsRequest) =>
     api.put<CosmeticsResultDto>('/referrals/me/cosmetics', data),
+  getChatBackground: () =>
+    api.get<ChatBackgroundDto>('/referrals/me/chat-background'),
+  setChatBackground: (data: SetChatBackgroundRequest) =>
+    api.put<ChatBackgroundResultDto>('/referrals/me/chat-background', data),
+  /** Browser-cacheable URL of the owner's custom background image. */
+  chatBackgroundImageUrl: (version?: string | null) =>
+    `${API_BASE_URL}/referrals/me/chat-background/image${
+      version ? `?v=${encodeURIComponent(version)}` : ''
+    }`,
   downloadReward: (code: string) =>
     api.get<Blob>(`/referrals/rewards/${encodeURIComponent(code)}/download`, {
       responseType: 'blob',

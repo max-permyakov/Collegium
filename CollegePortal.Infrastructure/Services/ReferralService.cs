@@ -406,6 +406,255 @@ public class ReferralService : IReferralService
             user.ShowBadges);
     }
 
+    public async Task<ChatBackgroundDto?> GetChatBackgroundAsync(
+        Guid userId,
+        CancellationToken ct = default)
+    {
+        var user = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new
+            {
+                u.ChatBackgroundEffect,
+                u.ChatBackgroundBrightness,
+                u.ChatBackgroundSpeed,
+                u.ChatBackgroundOpacity,
+                u.ChatBackgroundImageDataUrl,
+                u.ChatBackgroundImageUpdatedAt
+            })
+            .FirstOrDefaultAsync(ct);
+        if (user is null)
+            return null;
+
+        var owned = await _dbContext.UserPurchases
+            .AsNoTracking()
+            .AnyAsync(
+                p => p.UserId == userId && p.ItemCode == ReferralShopCatalog.ChatBackground,
+                ct);
+
+        return new ChatBackgroundDto(
+            owned,
+            user.ChatBackgroundEffect,
+            user.ChatBackgroundBrightness,
+            user.ChatBackgroundSpeed,
+            user.ChatBackgroundOpacity,
+            !string.IsNullOrWhiteSpace(user.ChatBackgroundImageDataUrl),
+            user.ChatBackgroundImageUpdatedAt);
+    }
+
+    public async Task<ChatBackgroundResultDto> SetChatBackgroundAsync(
+        Guid userId,
+        SetChatBackgroundRequestDto request,
+        CancellationToken ct = default)
+    {
+        var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (user is null)
+            return ChatBackgroundFailure("Пользователь не найден");
+
+        var owned = await _dbContext.UserPurchases
+            .AsNoTracking()
+            .AnyAsync(
+                p => p.UserId == userId && p.ItemCode == ReferralShopCatalog.ChatBackground,
+                ct);
+        if (!owned)
+            return ChatBackgroundFailure("Сначала купите «Фон чата» в магазине наград");
+
+        var changed = false;
+
+        if (request.Effect is not null)
+        {
+            if (string.IsNullOrWhiteSpace(request.Effect)
+                || string.Equals(request.Effect, "none", StringComparison.OrdinalIgnoreCase))
+            {
+                user.ChatBackgroundEffect = null;
+            }
+            else
+            {
+                var effect = ChatBackgroundCatalog.FindEffect(request.Effect);
+                if (effect is null)
+                    return ChatBackgroundFailure("Такого фона нет в коллекции");
+
+                user.ChatBackgroundEffect = effect.Code;
+            }
+
+            changed = true;
+        }
+
+        if (request.Brightness is { } brightness)
+        {
+            user.ChatBackgroundBrightness = Math.Clamp(
+                brightness,
+                ChatBackgroundCatalog.MinBrightness,
+                ChatBackgroundCatalog.MaxBrightness);
+            changed = true;
+        }
+
+        if (request.Speed is { } speed)
+        {
+            user.ChatBackgroundSpeed = Math.Clamp(
+                speed,
+                ChatBackgroundCatalog.MinSpeed,
+                ChatBackgroundCatalog.MaxSpeed);
+            changed = true;
+        }
+
+        if (request.Opacity is { } opacity)
+        {
+            user.ChatBackgroundOpacity = Math.Clamp(
+                opacity,
+                ChatBackgroundCatalog.MinOpacity,
+                ChatBackgroundCatalog.MaxOpacity);
+            changed = true;
+        }
+
+        if (request.RemoveImage == true)
+        {
+            user.ChatBackgroundImageDataUrl = null;
+            user.ChatBackgroundImageUpdatedAt = null;
+            changed = true;
+        }
+        else if (request.ImageDataUrl is not null)
+        {
+            if (request.ImageDataUrl.Length == 0)
+            {
+                user.ChatBackgroundImageDataUrl = null;
+                user.ChatBackgroundImageUpdatedAt = null;
+            }
+            else
+            {
+                if (!TryDecodeDataUrlImage(request.ImageDataUrl, out _, out _, out var imageError))
+                    return ChatBackgroundFailure(imageError!);
+
+                user.ChatBackgroundImageDataUrl = request.ImageDataUrl;
+                user.ChatBackgroundImageUpdatedAt = DateTime.UtcNow;
+            }
+
+            changed = true;
+        }
+
+        if (changed)
+            await _dbContext.SaveChangesAsync(ct);
+
+        return new ChatBackgroundResultDto(
+            true,
+            null,
+            user.ChatBackgroundEffect,
+            user.ChatBackgroundBrightness,
+            user.ChatBackgroundSpeed,
+            user.ChatBackgroundOpacity,
+            !string.IsNullOrWhiteSpace(user.ChatBackgroundImageDataUrl),
+            user.ChatBackgroundImageUpdatedAt);
+    }
+
+    public async Task<ChatBackgroundImageResult?> GetChatBackgroundImageAsync(
+        Guid userId,
+        CancellationToken ct = default)
+    {
+        var user = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new
+            {
+                u.ChatBackgroundImageDataUrl,
+                u.ChatBackgroundImageUpdatedAt
+            })
+            .FirstOrDefaultAsync(ct);
+        if (user is null || string.IsNullOrWhiteSpace(user.ChatBackgroundImageDataUrl))
+            return null;
+
+        var owned = await _dbContext.UserPurchases
+            .AsNoTracking()
+            .AnyAsync(
+                p => p.UserId == userId && p.ItemCode == ReferralShopCatalog.ChatBackground,
+                ct);
+        if (!owned)
+            return null;
+
+        if (!TryDecodeDataUrlImage(
+                user.ChatBackgroundImageDataUrl,
+                out var bytes,
+                out var contentType,
+                out _))
+            return null;
+
+        return new ChatBackgroundImageResult(bytes, contentType, user.ChatBackgroundImageUpdatedAt);
+    }
+
+    private static ChatBackgroundResultDto ChatBackgroundFailure(string error) =>
+        new(false, error);
+
+    /// <summary>
+    /// Accepts a base64 image data URL within the size and format limits used
+    /// by the chat background upload.
+    /// </summary>
+    private static bool TryDecodeDataUrlImage(
+        string dataUrl,
+        out byte[] bytes,
+        out string contentType,
+        out string? error)
+    {
+        bytes = Array.Empty<byte>();
+        contentType = "image/png";
+        error = null;
+
+        if (dataUrl.Length > ChatBackgroundCatalog.MaxImageDataUrlLength)
+        {
+            error = "Изображение слишком большое — выберите файл поменьше";
+            return false;
+        }
+
+        var comma = dataUrl.IndexOf(',');
+        if (comma < 0)
+        {
+            error = "Некорректный формат изображения";
+            return false;
+        }
+
+        var header = dataUrl[..comma];
+        if (!header.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)
+            || !header.Contains(";base64", StringComparison.OrdinalIgnoreCase))
+        {
+            error = "Поддерживаются только изображения JPEG, PNG, WebP, GIF или AVIF";
+            return false;
+        }
+
+        var semicolon = header.IndexOf(';');
+        var type = semicolon > "data:".Length
+            ? header["data:".Length..semicolon].ToLowerInvariant()
+            : string.Empty;
+
+        if (type is not ("image/jpeg" or "image/png" or "image/webp" or "image/gif" or "image/avif"))
+        {
+            error = "Поддерживаются только изображения JPEG, PNG, WebP, GIF или AVIF";
+            return false;
+        }
+
+        try
+        {
+            bytes = Convert.FromBase64String(dataUrl[(comma + 1)..]);
+        }
+        catch (FormatException)
+        {
+            error = "Не удалось прочитать изображение";
+            return false;
+        }
+
+        if (bytes.Length == 0)
+        {
+            error = "Изображение пустое";
+            return false;
+        }
+
+        if (bytes.Length > ChatBackgroundCatalog.MaxImageBytes)
+        {
+            error = "Изображение слишком большое — выберите файл поменьше";
+            return false;
+        }
+
+        contentType = type;
+        return true;
+    }
+
     public async Task<RewardFileResult?> GetRewardFileAsync(
         Guid userId,
         string itemCode,

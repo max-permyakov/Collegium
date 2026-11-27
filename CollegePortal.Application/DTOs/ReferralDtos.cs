@@ -90,3 +90,49 @@ public record RewardFileResult(
     string FileName,
     string ContentType
 );
+
+/// <summary>
+/// Personal chat appearance. The effect, brightness, speed and opacity apply to
+/// the owner's own view of every chat; the custom image is served separately
+/// so a multi-hundred-kilobyte data URL is not sent with every settings read.
+/// </summary>
+public record ChatBackgroundDto(
+    bool Owned,
+    string? Effect,
+    int Brightness,
+    int Speed,
+    int Opacity,
+    bool HasImage,
+    DateTime? ImageUpdatedAt
+);
+
+/// <summary>
+/// Partial update: only the fields present in the request are changed, so the
+/// client can move one slider without resending the whole appearance.
+/// </summary>
+public record SetChatBackgroundRequestDto(
+    string? Effect,
+    int? Brightness,
+    int? Speed,
+    int? Opacity,
+    string? ImageDataUrl,
+    bool? RemoveImage
+);
+
+public record ChatBackgroundResultDto(
+    bool Success,
+    string? Error,
+    string? Effect = null,
+    int Brightness = 100,
+    int Speed = 100,
+    int Opacity = 100,
+    bool HasImage = false,
+    DateTime? ImageUpdatedAt = null
+);
+
+public record ChatBackgroundImageResult(
+    byte[] Bytes,
+    string ContentType,
+    DateTime? UpdatedAt
+);
+

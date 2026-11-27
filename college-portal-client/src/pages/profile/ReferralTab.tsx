@@ -20,6 +20,7 @@ import {
   visibleBadges,
 } from '../../utils/rewards';
 import { RewardPreview } from '../../components/profile/RewardPreview';
+import { ChatBackgroundSettings } from '../../components/chat/ChatBackgroundSettings';
 import { saveBlobResponse } from '../../utils/download';
 import type { ReferralSummaryDto, SetCosmeticsRequest, ShopResponseDto } from '../../types';
 import { FunLoader } from '../../components/ambient/FunLoader';
@@ -455,6 +456,15 @@ export function ReferralTab() {
               </div>
             </>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Фон чата</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <ChatBackgroundSettings />
         </CardContent>
       </Card>
 

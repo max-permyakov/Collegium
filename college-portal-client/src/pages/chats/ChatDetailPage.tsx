@@ -36,6 +36,10 @@ import {
   type RecordingSession,
 } from './recording';
 import type { ChatAttachmentKind, ChatDto, ChatListItemDto, ChatMessageDto, ChatMessageKind, ChatPresenceDto } from '../../types/chats';
+import type { ChatBackgroundDto } from '../../types';
+import { referralsApi } from '../../services/api';
+import { ChatBackground } from '../../components/chat/ChatBackground';
+import { ChatBackgroundSettings } from '../../components/chat/ChatBackgroundSettings';
 import { FunLoader } from '../../components/ambient/FunLoader';
 import { CHATS } from '../../components/ambient/loadPhrases';
 import { Nickname } from '../../components/profile/Nickname';
@@ -682,6 +686,18 @@ export function ChatConversation({
   /** Информация о чате: профиль, медиа, файлы, аудио и ссылки. */
   const [infoOpen, setInfoOpen] = useState(false);
   const [infoTab, setInfoTab] = useState<InfoTabId>('profile');
+  const [backgroundOpen, setBackgroundOpen] = useState(false);
+
+  const chatBgQuery = useQuery<ChatBackgroundDto>({
+    queryKey: ['referrals', 'chat-background'],
+    queryFn: async () => (await referralsApi.getChatBackground()).data,
+    enabled: Boolean(user),
+    staleTime: 60_000,
+  });
+
+  const chatBgImageUrl = chatBgQuery.data?.hasImage
+    ? referralsApi.chatBackgroundImageUrl(chatBgQuery.data.imageUpdatedAt)
+    : null;
   /** Сообщение, к которому нужно прокрутить ленту после загрузки окна. */
   const [pendingJumpId, setPendingJumpId] = useState<number | null>(null);
   const [highlightId, setHighlightId] = useState<number | null>(null);
@@ -1717,6 +1733,15 @@ export function ChatConversation({
         for (const file of Array.from(e.dataTransfer.files)) sendFile(file);
       }}
     >
+      {chatBgQuery.data?.owned && (
+        <ChatBackground
+          effect={chatBgQuery.data.effect}
+          brightness={chatBgQuery.data.brightness}
+          speed={chatBgQuery.data.speed}
+          opacity={chatBgQuery.data.opacity}
+          imageUrl={chatBgImageUrl}
+        />
+      )}
       {dragOverFiles && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-primary-500/25 backdrop-blur-sm pointer-events-none">
           <div className="px-5 py-3.5 rounded-2xl bg-dark-card border-2 border-dashed border-primary-500 text-primary-400 font-medium shadow-xl">
@@ -1828,6 +1853,16 @@ export function ChatConversation({
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="p-2 shrink-0"
+              onClick={() => setBackgroundOpen(true)}
+              aria-label="Фон чата"
+              title="Фон чата"
+            >
+              <span className="text-lg">🎨</span>
             </Button>
           </>
         )}
@@ -2176,6 +2211,17 @@ export function ChatConversation({
               <InfoLinkList items={infoItems} actions={infoActions} />
             )}
           </div>
+        </Modal>
+      )}
+
+      {/* Настройки фона чата */}
+      {backgroundOpen && (
+        <Modal
+          title="Фон чата"
+          onClose={() => setBackgroundOpen(false)}
+          wide
+        >
+          <ChatBackgroundSettings />
         </Modal>
       )}
 

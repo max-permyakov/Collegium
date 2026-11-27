@@ -334,6 +334,7 @@ export function CollegeMapPage() {
               previewRect={form ? { x: form.x, y: form.y, width: form.width, height: form.height, label: form.number || '?' } : null}
               onMapClick={form ? handleMapClick : undefined}
               onPreviewDrag={form ? handlePreviewDrag : undefined}
+              viewportClassName={form ? '[--map-max-h:45vh] lg:[--map-max-h:72vh]' : undefined}
             />
           </div>
 

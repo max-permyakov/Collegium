@@ -33,6 +33,23 @@ public interface IReferralService
         SetCosmeticsRequestDto request,
         CancellationToken ct = default);
 
+    /// <summary>Current chat background settings of the user (owned or not).</summary>
+    Task<ChatBackgroundDto?> GetChatBackgroundAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Updates the chat background effect, its tuning and the custom image.
+    /// Requires the "chat-background" shop item; null fields are untouched.
+    /// </summary>
+    Task<ChatBackgroundResultDto> SetChatBackgroundAsync(
+        Guid userId,
+        SetChatBackgroundRequestDto request,
+        CancellationToken ct = default);
+
+    /// <summary>Decoded custom chat background image, or null when absent.</summary>
+    Task<ChatBackgroundImageResult?> GetChatBackgroundImageAsync(
+        Guid userId,
+        CancellationToken ct = default);
+
     /// <summary>
     /// Returns the configured protected file for an owned downloadable reward,
     /// or null when the item does not exist or is not owned.

@@ -70,3 +70,35 @@ export interface CosmeticsResultDto {
   showAvatarFrame: boolean;
   showBadges: boolean;
 }
+
+/** Personal chat background appearance; one setting applies to every chat. */
+export interface ChatBackgroundDto {
+  owned: boolean;
+  effect?: string | null;
+  brightness: number;
+  speed: number;
+  opacity: number;
+  hasImage: boolean;
+  imageUpdatedAt?: string | null;
+}
+
+/** Partial update: omitted fields stay unchanged on the server. */
+export interface SetChatBackgroundRequest {
+  effect?: string | null;
+  brightness?: number | null;
+  speed?: number | null;
+  opacity?: number | null;
+  imageDataUrl?: string | null;
+  removeImage?: boolean | null;
+}
+
+export interface ChatBackgroundResultDto {
+  success: boolean;
+  error?: string | null;
+  effect?: string | null;
+  brightness: number;
+  speed: number;
+  opacity: number;
+  hasImage: boolean;
+  imageUpdatedAt?: string | null;
+}

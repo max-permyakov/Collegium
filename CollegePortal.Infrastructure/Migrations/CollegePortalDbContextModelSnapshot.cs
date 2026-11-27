@@ -152,6 +152,32 @@ namespace CollegePortal.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<int>("ChatBackgroundBrightness")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(100);
+
+                    b.Property<string>("ChatBackgroundEffect")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("ChatBackgroundImageDataUrl")
+                        .HasMaxLength(3000000)
+                        .HasColumnType("character varying(3000000)");
+
+                    b.Property<DateTime?>("ChatBackgroundImageUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ChatBackgroundOpacity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(100);
+
+                    b.Property<int>("ChatBackgroundSpeed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(100);
+
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .HasColumnType("text");

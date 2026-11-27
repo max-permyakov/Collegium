@@ -304,6 +304,7 @@ export function MapTab() {
               previewRect={previewRect}
               onMapClick={isAudFormOpen ? handleMapClick : undefined}
               onPreviewDrag={isAudFormOpen ? handlePreviewDrag : undefined}
+              viewportClassName={isAudFormOpen ? '[--map-max-h:45vh] lg:[--map-max-h:72vh]' : undefined}
             />
           </CardContent>
         </Card>

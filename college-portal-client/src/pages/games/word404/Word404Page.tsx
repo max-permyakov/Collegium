@@ -42,7 +42,7 @@ function Tile({ letter, mark, delay, highlight }: {
 
   return (
     <div
-      className={`w-full aspect-square flex items-center justify-center rounded-md text-lg sm:text-2xl font-bold border-2 select-none
+      className={`w-full aspect-square flex items-center justify-center rounded-md text-xl sm:text-2xl font-bold border-2 select-none
         ${colors} ${mark ? 'animate-pop' : ''}`}
       style={mark ? { animationDelay: `${delay}ms`, animationDuration: '250ms' } : undefined}
     >
@@ -72,9 +72,9 @@ function Board({ length, guesses, currentIndex, typed }: {
   });
 
   return (
-    <div className="grid gap-1.5 sm:gap-2 max-w-[350px] mx-auto" style={{ gridTemplateRows: `repeat(${MAX_ATTEMPTS}, 1fr)` }}>
+    <div className="grid gap-2 sm:gap-2.5 max-w-[350px] mx-auto" style={{ gridTemplateRows: `repeat(${MAX_ATTEMPTS}, 1fr)` }}>
       {rows.map((row, ri) => (
-        <div key={ri} className="grid gap-1.5 sm:gap-2" style={{ gridTemplateColumns: `repeat(${length}, 1fr)` }}>
+        <div key={ri} className="grid gap-2 sm:gap-2.5" style={{ gridTemplateColumns: `repeat(${length}, 1fr)` }}>
           {row.guess.map((ch, ci) => (
             <Tile
               key={ci}
@@ -104,7 +104,7 @@ function VirtualKeyboard({ length, usedKeys, onKey, onEnter, onBackspace, disabl
 
   const keyClass = (key: string) => {
     const m = usedKeys[key];
-    const base = 'px-1.5 py-2 sm:px-2.5 sm:py-3 rounded-md text-xs sm:text-sm font-semibold select-none touch-manipulation transition-colors';
+    const base = 'px-2.5 py-3 sm:px-3 sm:py-3.5 rounded-md text-sm sm:text-sm font-bold select-none touch-manipulation transition-colors';
     if (m === 'correct') return `${base} bg-emerald-500 text-white`;
     if (m === 'present') return `${base} bg-amber-500 text-white`;
     if (m === 'absent') return `${base} bg-slate-700/60 text-slate-400`;
@@ -112,13 +112,13 @@ function VirtualKeyboard({ length, usedKeys, onKey, onEnter, onBackspace, disabl
   };
 
   return (
-    <div className="w-full max-w-[500px] mx-auto space-y-1.5 sm:space-y-2 select-none">
+    <div className="w-full max-w-[500px] mx-auto space-y-2 sm:space-y-2.5 select-none">
       {rows.map((row, ri) => (
-        <div key={ri} className="flex justify-center gap-1 sm:gap-1.5">
+        <div key={ri} className="flex justify-center gap-1.5 sm:gap-2">
           {ri === 1 && (
             <button
               type="button"
-              className={`px-2 py-2 sm:px-3 sm:py-3 rounded-md text-xs sm:text-sm font-semibold bg-dark-surfaced/60 text-dark-text hover:bg-dark-surfaced select-none touch-manipulation transition-colors ${disabled ? 'opacity-40' : ''}`}
+              className={`px-3 py-3 sm:px-4 sm:py-3.5 rounded-md text-sm sm:text-sm font-bold bg-dark-surfaced/60 text-dark-text hover:bg-dark-surfaced select-none touch-manipulation transition-colors ${disabled ? 'opacity-40' : ''}`}
               onPointerDown={(e) => { e.preventDefault(); if (!disabled) onEnter(); }}
             >
               Enter
@@ -137,7 +137,7 @@ function VirtualKeyboard({ length, usedKeys, onKey, onEnter, onBackspace, disabl
           {ri === rows.length - 1 && (
             <button
               type="button"
-              className={`px-2 py-2 sm:px-3 sm:py-3 rounded-md text-xs sm:text-sm font-semibold bg-dark-surfaced/60 text-dark-text hover:bg-dark-surfaced select-none touch-manipulation transition-colors ${disabled ? 'opacity-40' : ''}`}
+              className={`px-3 py-3 sm:px-4 sm:py-3.5 rounded-md text-sm sm:text-sm font-bold bg-dark-surfaced/60 text-dark-text hover:bg-dark-surfaced select-none touch-manipulation transition-colors ${disabled ? 'opacity-40' : ''}`}
               onPointerDown={(e) => { e.preventDefault(); if (!disabled) onBackspace(); }}
             >
               ⌫

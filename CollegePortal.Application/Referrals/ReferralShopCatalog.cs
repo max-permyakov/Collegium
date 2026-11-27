@@ -34,6 +34,7 @@ public static class ReferralShopCatalog
     public const string AvatarFrame = "avatar-frame";
     public const string NicknameColor = "nickname-color";
     public const string GoldBadge = "gold-badge";
+    public const string ChatBackground = "chat-background";
 
     public static readonly ReferralShopItemDefinition[] Items =
     [
@@ -66,7 +67,13 @@ public static class ReferralShopCatalog
             "Золотой значок",
             "Золотой значок с металлическим блеском — самый заметный статус в портале.",
             "🏅",
-            5)
+            5),
+        new(
+            ChatBackground,
+            "Фон чата",
+            "Шесть анимированных фонов — цифровой дождь, звёзды, снег, пузырьки, светлячки и северное сияние. Настройте яркость, скорость и прозрачность или загрузите своё изображение.",
+            "🌌",
+            3)
     ];
 
     /// <summary>

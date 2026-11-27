@@ -103,6 +103,52 @@ public class ReferralsController : ControllerBase
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
+    [HttpGet("me/chat-background")]
+    public async Task<IActionResult> GetChatBackground(CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+            return Unauthorized();
+
+        var result = await _referralService.GetChatBackgroundAsync(userId.Value, ct);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPut("me/chat-background")]
+    public async Task<IActionResult> SetChatBackground(
+        [FromBody] SetChatBackgroundRequestDto request,
+        CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+            return Unauthorized();
+
+        var result = await _referralService.SetChatBackgroundAsync(userId.Value, request, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    [HttpGet("me/chat-background/image")]
+    public async Task<IActionResult> GetChatBackgroundImage(CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+            return Unauthorized();
+
+        var image = await _referralService.GetChatBackgroundImageAsync(userId.Value, ct);
+        if (image is null)
+            return NotFound();
+
+        if (image.UpdatedAt.HasValue)
+        {
+            Response.Headers["Last-Modified"] = image.UpdatedAt.Value
+                .ToUniversalTime()
+                .ToString("R");
+        }
+
+        Response.Headers.CacheControl = "private, max-age=86400";
+        return File(image.Bytes, image.ContentType);
+    }
+
     [HttpGet("rewards/{code}/download")]
     public async Task<IActionResult> DownloadReward(string code, CancellationToken ct)
     {

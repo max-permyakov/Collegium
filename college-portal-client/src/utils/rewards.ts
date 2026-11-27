@@ -90,6 +90,7 @@ export const REWARD_AMBASSADOR_BADGE = 'ambassador-badge';
 export const REWARD_AVATAR_FRAME = 'avatar-frame';
 export const REWARD_NICKNAME_COLOR = 'nickname-color';
 export const REWARD_GOLD_BADGE = 'gold-badge';
+export const REWARD_CHAT_BACKGROUND = 'chat-background';
 
 /** CSS-класс цвета никнейма (объявлен в `index.css` как `.nick-{code}`). */
 export function nicknameClass(code?: string | null): string {
