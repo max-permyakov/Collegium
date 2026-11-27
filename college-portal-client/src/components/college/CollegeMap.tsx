@@ -97,7 +97,9 @@ export function CollegeMap({
     if (!el) return;
     try {
       if (capture) el.setPointerCapture(pointerId);
-      else if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId);
+      else if (el.hasPointerCapture(pointerId)) {
+        el.releasePointerCapture(pointerId);
+      }
     } catch {
       // ignore: the pointer is no longer active
     }
@@ -398,7 +400,11 @@ export function CollegeMap({
   const handlePreviewPointerDown = (e: React.PointerEvent) => {
     if (!previewRect || !onPreviewDrag) return;
     e.stopPropagation();
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    try {
+      (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    } catch {
+      // ignore: the pointer is no longer active
+    }
     dragState.current = {
       startX: e.clientX,
       startY: e.clientY,
@@ -431,7 +437,14 @@ export function CollegeMap({
 
   const handlePreviewPointerUp = (e: React.PointerEvent) => {
     dragState.current = null;
-    (e.currentTarget as Element).releasePointerCapture?.(e.pointerId);
+    try {
+      const el = e.currentTarget as Element;
+      if (el.hasPointerCapture?.(e.pointerId)) {
+        el.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore: the pointer is no longer active
+    }
   };
 
   return (
