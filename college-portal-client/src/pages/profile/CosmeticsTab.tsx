@@ -18,6 +18,7 @@ import {
   visibleBadges,
 } from '../../utils/rewards';
 import { ChatBackgroundSettings } from '../../components/chat/ChatBackgroundSettings';
+import { AppAppearanceSettings } from '../../components/profile/AppAppearanceSettings';
 import { FunLoader } from '../../components/ambient/FunLoader';
 import { PROFILE } from '../../components/ambient/loadPhrases';
 import type { ReferralSummaryDto, SetCosmeticsRequest } from '../../types';
@@ -334,6 +335,16 @@ export function CosmeticsTab() {
               </div>
             </>
           )}
+        </CardContent>
+      </Card>
+
+      {/* Оформление всего приложения */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Оформление всего приложения</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <AppAppearanceSettings />
         </CardContent>
       </Card>
 

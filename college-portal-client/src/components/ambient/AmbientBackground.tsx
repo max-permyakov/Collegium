@@ -42,7 +42,11 @@ export function AmbientBackground() {
   }, []);
 
   return (
-    <div ref={ref} aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+    <div
+      ref={ref}
+      aria-hidden="true"
+      className="app-ambient pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+    >
       {/* Точечная сетка + бегущий по ней импульс света */}
       <div className="ambient-grid" />
       <div className="ambient-grid-glow" />

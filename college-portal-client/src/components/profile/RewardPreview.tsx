@@ -1,5 +1,6 @@
 import { Badge } from '../ui/Badge';
 import {
+  REWARD_APP_THEME,
   REWARD_AVATAR_FRAME,
   REWARD_GOLD_BADGE,
   REWARD_NICKNAME_COLOR,
@@ -37,6 +38,22 @@ export function RewardPreview({ code, icon, frameColor }: RewardPreviewProps) {
         aria-hidden="true"
       >
         <span className="nick-rgb text-lg font-bold">Aa</span>
+      </div>
+    );
+  }
+
+  if (code === REWARD_APP_THEME) {
+    return (
+      <div
+        className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl ring-1 ring-dark-border"
+        aria-hidden="true"
+        style={{
+          background:
+            'linear-gradient(135deg, #030a04 0%, #0f172a 32%, #3b1a63 62%, #ec4899 100%)',
+        }}
+      >
+        <span className="absolute inset-0 bg-[radial-gradient(circle_at_30%_25%,rgba(255,255,255,0.55),transparent_55%)]" />
+        <span className="relative text-xl">🪄</span>
       </div>
     );
   }

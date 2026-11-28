@@ -316,7 +316,7 @@ import type { BuildingDto, TeacherRefDto, DisciplineDto, AuditoriumDto, Auditori
 import type { GameModeId, GameLeaderboard, GameLeaderboardEntry, GameScoreSubmission } from './games';
 import type { Word404Length, Word404LengthFilter, Word404Status, Word404LetterMark, Word404GuessDto, Word404StateDto, Word404GuessResultDto, Word404LeaderboardDto, Word404LeaderboardEntryDto, Word404WordDto, CreateWord404WordDto, UpdateWord404WordDto, Word404AdminStatsDto } from './games';
 import type { ChatDto, ChatKind, ChatListItemDto, ChatMessageDto, ChatMessageKind, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatUserDto, ChatPresenceDto, ChatMessageHitDto, ChatAttachmentKind } from './chats';
-import type { ReferralInviteDto, ReferralSummaryDto, ShopItemDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, ChatBackgroundDto, SetChatBackgroundRequest, ChatBackgroundResultDto } from './referrals';
+import type { ReferralInviteDto, ReferralSummaryDto, ShopItemDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, ChatBackgroundDto, SetChatBackgroundRequest, ChatBackgroundResultDto, AppAppearanceDto, SetAppAppearanceRequest, AppAppearanceResultDto } from './referrals';
 import type { AdminReferralDashboardDto, AdminReferralDailyPointDto, AdminTopInviterDto, AdminShopStatDto, AdminRecentInviteDto, AdminRecentPurchaseDto, AdminCoinTransactionDto, AdminGrantCoinsResultDto } from './referral-admin';
 
 export type { AdminUserDto, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, StatisticsGroupDto, StatisticsLoginsDto, StatisticsTopStudentDto, StatisticsContentDto, StatisticsDailyPoint, HeadmanRole, Permission, AdminPermissionsDto, AuthMethod, DiaryCredentialsDto };
@@ -327,7 +327,7 @@ export type { BuildingDto, TeacherRefDto, DisciplineDto, AuditoriumDto, Auditori
 export type { GameModeId, GameLeaderboard, GameLeaderboardEntry, GameScoreSubmission };
 export type { Word404Length, Word404LengthFilter, Word404Status, Word404LetterMark, Word404GuessDto, Word404StateDto, Word404GuessResultDto, Word404LeaderboardDto, Word404LeaderboardEntryDto, Word404WordDto, CreateWord404WordDto, UpdateWord404WordDto, Word404AdminStatsDto };
 export type { ChatDto, ChatKind, ChatListItemDto, ChatMessageDto, ChatMessageKind, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatUserDto, ChatPresenceDto, ChatMessageHitDto, ChatAttachmentKind };
-export type { ReferralInviteDto, ReferralSummaryDto, ShopItemDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, ChatBackgroundDto, SetChatBackgroundRequest, ChatBackgroundResultDto };
+export type { ReferralInviteDto, ReferralSummaryDto, ShopItemDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, ChatBackgroundDto, SetChatBackgroundRequest, ChatBackgroundResultDto, AppAppearanceDto, SetAppAppearanceRequest, AppAppearanceResultDto };
 export type { AdminReferralDashboardDto, AdminReferralDailyPointDto, AdminTopInviterDto, AdminShopStatDto, AdminRecentInviteDto, AdminRecentPurchaseDto, AdminCoinTransactionDto, AdminGrantCoinsResultDto };
 
 export type AppNotificationType = 'System' | 'News' | 'Assignment' | 'ClubMessage' | 'Comment' | 'ChatMessage' | 'Referral';

@@ -981,3 +981,237 @@
 .animate-pop {
   animation: pop 250ms ease-out both;
 }
+
+/* ===== Оформление всего приложения (покупка «app-theme») =====
+ * Темы переопределяют те же переменные, что объявлены в @theme, поэтому
+ * весь интерфейс (карточки, кнопки, поля, текст) перекрашивается целиком.
+ */
+
+html[data-app-theme='hacker'] {
+  color-scheme: dark;
+  --color-primary-50: #ecfdf3;
+  --color-primary-100: #d1fadf;
+  --color-primary-200: #a6f4c5;
+  --color-primary-300: #6ce9a6;
+  --color-primary-400: #32d583;
+  --color-primary-500: #12b76a;
+  --color-primary-600: #039855;
+  --color-primary-700: #027a48;
+  --color-primary-800: #05603a;
+  --color-primary-900: #054f31;
+  --color-dark-bg: #030a04;
+  --color-dark-card: #071409;
+  --color-dark-border: #1a3a22;
+  --color-dark-text: #d8ffe4;
+  --color-dark-textMuted: #6f9f7d;
+  --font-sans: 'JetBrains Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
+}
+
+html[data-app-theme='hacker'] body {
+  background-image:
+    linear-gradient(rgb(18 183 106 / 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(18 183 106 / 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+html[data-app-theme='space'] {
+  color-scheme: dark;
+  --color-primary-50: #eef2ff;
+  --color-primary-100: #e0e7ff;
+  --color-primary-200: #c7d2fe;
+  --color-primary-300: #a5b4fc;
+  --color-primary-400: #818cf8;
+  --color-primary-500: #6366f1;
+  --color-primary-600: #4f46e5;
+  --color-primary-700: #4338ca;
+  --color-primary-800: #3730a3;
+  --color-primary-900: #312e81;
+  --color-dark-bg: #05060f;
+  --color-dark-card: #0b0f22;
+  --color-dark-border: #20284d;
+  --color-dark-text: #e6e9ff;
+  --color-dark-textMuted: #8b93bf;
+}
+
+html[data-app-theme='space'] body {
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 22%, rgb(255 255 255 / 0.8), transparent 60%),
+    radial-gradient(1px 1px at 68% 14%, rgb(199 210 254 / 0.75), transparent 60%),
+    radial-gradient(1.5px 1.5px at 82% 68%, rgb(255 255 255 / 0.7), transparent 60%),
+    radial-gradient(1px 1px at 34% 78%, rgb(165 180 252 / 0.7), transparent 60%),
+    radial-gradient(1px 1px at 52% 42%, rgb(255 255 255 / 0.55), transparent 60%);
+  background-size: 420px 420px, 320px 320px, 500px 500px, 380px 380px, 260px 260px;
+  background-attachment: fixed;
+}
+
+html[data-app-theme='vscode'] {
+  color-scheme: dark;
+  --color-primary-50: #e6f4fb;
+  --color-primary-100: #cce9f7;
+  --color-primary-200: #99d3ef;
+  --color-primary-300: #66bde7;
+  --color-primary-400: #339fdb;
+  --color-primary-500: #007acc;
+  --color-primary-600: #0062a3;
+  --color-primary-700: #004a7a;
+  --color-primary-800: #003152;
+  --color-primary-900: #001929;
+  --color-dark-bg: #1e1e1e;
+  --color-dark-card: #252526;
+  --color-dark-border: #3c3c3c;
+  --color-dark-text: #d4d4d4;
+  --color-dark-textMuted: #858585;
+  --font-sans: 'Cascadia Code', Consolas, 'Courier New', monospace;
+}
+
+html[data-app-theme='vscode'] body {
+  background-image: linear-gradient(180deg, rgb(0 122 204 / 0.12), transparent 180px);
+}
+
+html[data-app-theme='math'] {
+  color-scheme: dark;
+  --color-primary-50: #ecfdf5;
+  --color-primary-100: #d1fae5;
+  --color-primary-200: #a7f3d0;
+  --color-primary-300: #6ee7b7;
+  --color-primary-400: #34d399;
+  --color-primary-500: #10b981;
+  --color-primary-600: #059669;
+  --color-primary-700: #047857;
+  --color-primary-800: #065f46;
+  --color-primary-900: #064e3b;
+  --color-dark-bg: #0a1017;
+  --color-dark-card: #111a24;
+  --color-dark-border: #223241;
+  --color-dark-text: #e8f0f7;
+  --color-dark-textMuted: #90a4b6;
+  --font-sans: 'Cambria Math', Cambria, Georgia, 'Times New Roman', serif;
+}
+
+html[data-app-theme='math'] body {
+  background-image:
+    linear-gradient(rgb(52 211 153 / 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(52 211 153 / 0.06) 1px, transparent 1px),
+    linear-gradient(rgb(52 211 153 / 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(52 211 153 / 0.03) 1px, transparent 1px);
+  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+}
+
+html[data-app-theme='light'] {
+  color-scheme: light;
+  --color-primary-50: #eff6ff;
+  --color-primary-100: #dbeafe;
+  --color-primary-200: #bfdbfe;
+  --color-primary-300: #93c5fd;
+  --color-primary-400: #60a5fa;
+  --color-primary-500: #3b82f6;
+  --color-primary-600: #2563eb;
+  --color-primary-700: #1d4ed8;
+  --color-primary-800: #1e40af;
+  --color-primary-900: #1e3a8a;
+  --color-dark-bg: #f4f7fb;
+  --color-dark-card: #ffffff;
+  --color-dark-border: #d8e0ea;
+  --color-dark-text: #172033;
+  --color-dark-textMuted: #5c6b7f;
+}
+
+html[data-app-theme='light'] ::selection {
+  color: #0b1220;
+}
+
+html[data-app-theme='gradient'],
+html[data-app-theme='custom-gradient'] {
+  color-scheme: dark;
+  --color-primary-50: #fdf2f8;
+  --color-primary-100: #fce7f3;
+  --color-primary-200: #fbcfe8;
+  --color-primary-300: #f9a8d4;
+  --color-primary-400: #f472b6;
+  --color-primary-500: #ec4899;
+  --color-primary-600: #db2777;
+  --color-primary-700: #be185d;
+  --color-primary-800: #9d174d;
+  --color-primary-900: #831843;
+  --color-dark-bg: #140a24;
+  --color-dark-card: #1e1035;
+  --color-dark-border: #3d2a5c;
+  --color-dark-text: #f7f1ff;
+  --color-dark-textMuted: #b6a6d6;
+}
+
+html[data-app-theme='gradient'] body {
+  background-image: linear-gradient(130deg, #140a24, #2a1046, #3b1a63, #1b0b33, #140a24);
+  background-size: 400% 400%;
+  animation: app-gradient-shift 24s ease infinite;
+}
+
+/* Пользовательский градиент: цвета приходят из `--app-gradient-start/end`,
+ * которые выставляет AppAppearanceProvider из настроек аккаунта. */
+html[data-app-theme='custom-gradient'] body {
+  background-image: linear-gradient(
+    130deg,
+    color-mix(in srgb, var(--app-gradient-start, #ec4899) 18%, #0b0614),
+    color-mix(in srgb, var(--app-gradient-start, #ec4899) 46%, #170c2a),
+    color-mix(in srgb, var(--app-gradient-end, #8b5cf6) 50%, #1b0b33),
+    color-mix(in srgb, var(--app-gradient-end, #8b5cf6) 20%, #0d0718),
+    color-mix(in srgb, var(--app-gradient-start, #ec4899) 18%, #0b0614)
+  );
+  background-size: 400% 400%;
+  animation: app-gradient-shift 24s ease infinite;
+}
+
+@keyframes app-gradient-shift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-app-theme='gradient'] body,
+  html[data-app-theme='custom-gradient'] body {
+    animation: none;
+  }
+}
+
+/* Фоновая картинка на весь портал: слой позади контента, размытый по
+ * настройке пользователя. Тёмная/светлая вуаль держит текст читаемым. */
+.app-background-image,
+.app-background-scrim {
+  position: fixed;
+  pointer-events: none;
+  z-index: -20;
+}
+
+.app-background-image {
+  inset: -32px;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  transform: scale(1.06);
+  transition: opacity 0.3s ease;
+  will-change: filter, opacity;
+}
+
+.app-background-scrim {
+  inset: 0;
+  z-index: -19;
+  background-color: var(--color-dark-bg);
+  opacity: 0.5;
+}
+
+/* Ambient-сетка и пятна не должны спорить с личной фотографией. */
+html[data-app-bg='true'] .app-ambient {
+  opacity: 0.3;
+  transition: opacity 0.3s ease;
+}
+
+/* Поверхности становятся чуть прозрачными, чтобы фотография была видна
+ * не только в отступах между карточками, но и сквозь сам интерфейс. */
+html[data-app-bg='true'] .bg-dark-card {
+  background-color: color-mix(in srgb, var(--color-dark-card) 86%, transparent);
+}

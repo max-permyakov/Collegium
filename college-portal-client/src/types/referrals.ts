@@ -105,3 +105,38 @@ export interface ChatBackgroundResultDto {
   hasImage: boolean;
   imageUpdatedAt?: string | null;
 }
+
+/** Full-site appearance unlocked by the "app-theme" shop item. */
+export interface AppAppearanceDto {
+  owned: boolean;
+  theme?: string | null;
+  backgroundBlur: number;
+  backgroundOpacity: number;
+  hasBackgroundImage: boolean;
+  backgroundImageUpdatedAt?: string | null;
+  gradientStart?: string | null;
+  gradientEnd?: string | null;
+}
+
+/** Partial update: omitted fields stay unchanged on the server. */
+export interface SetAppAppearanceRequest {
+  theme?: string | null;
+  backgroundBlur?: number | null;
+  backgroundOpacity?: number | null;
+  backgroundImageDataUrl?: string | null;
+  removeBackgroundImage?: boolean | null;
+  gradientStart?: string | null;
+  gradientEnd?: string | null;
+}
+
+export interface AppAppearanceResultDto {
+  success: boolean;
+  error?: string | null;
+  theme?: string | null;
+  backgroundBlur: number;
+  backgroundOpacity: number;
+  hasBackgroundImage: boolean;
+  backgroundImageUpdatedAt?: string | null;
+  gradientStart?: string | null;
+  gradientEnd?: string | null;
+}

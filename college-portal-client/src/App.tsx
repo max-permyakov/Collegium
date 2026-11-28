@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useParams, useLocation, useSear
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { AppAppearanceProvider } from './context/AppAppearanceContext';
 import { NotificationsProvider } from './context/NotificationsContext';
 import { Layout, AuthLayout } from './components/layout/Layout';
 import { PageFallback } from './components/layout/PageFallback';
@@ -322,11 +323,13 @@ function App() {
       <InstallPrompt />
       <BrowserRouter>
         <AuthProvider>
-          <NotificationsProvider>
-            {/* Пасхалка: терминал по клавише ~ — доступен везде в портале */}
-            <SecretTerminal />
-            <AppRoutes />
-          </NotificationsProvider>
+          <AppAppearanceProvider>
+            <NotificationsProvider>
+              {/* Пасхалка: терминал по клавише ~ — доступен везде в портале */}
+              <SecretTerminal />
+              <AppRoutes />
+            </NotificationsProvider>
+          </AppAppearanceProvider>
         </AuthProvider>
         <ReactQueryDevtools initialIsOpen={false} />
       </BrowserRouter>

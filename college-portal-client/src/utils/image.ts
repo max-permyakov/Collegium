@@ -107,3 +107,9 @@ export async function fileToChatBackgroundDataUrl(file: File): Promise<string> {
     return raw;
   }
 }
+
+/**
+ * Full-site background uses the same downscale pipeline and server limits as
+ * the chat background — only the destination field differs.
+ */
+export const fileToAppBackgroundDataUrl = fileToChatBackgroundDataUrl;
