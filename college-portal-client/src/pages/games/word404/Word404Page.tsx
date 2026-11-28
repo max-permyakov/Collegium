@@ -42,7 +42,7 @@ function Tile({ letter, mark, delay, highlight }: {
 
   return (
     <div
-      className={`w-full aspect-square flex items-center justify-center rounded-md text-xl sm:text-2xl font-bold border-2 select-none
+      className={`w-10 h-10 sm:w-14 sm:h-14 shrink-0 flex items-center justify-center rounded-md text-lg sm:text-2xl font-bold border-2 select-none
         ${colors} ${mark ? 'animate-pop' : ''}`}
       style={mark ? { animationDelay: `${delay}ms`, animationDuration: '250ms' } : undefined}
     >
@@ -72,9 +72,9 @@ function Board({ length, guesses, currentIndex, typed }: {
   });
 
   return (
-    <div className="grid gap-2 sm:gap-2.5 max-w-[350px] mx-auto" style={{ gridTemplateRows: `repeat(${MAX_ATTEMPTS}, 1fr)` }}>
+    <div className="flex flex-col items-center gap-1 sm:gap-2">
       {rows.map((row, ri) => (
-        <div key={ri} className="grid gap-2 sm:gap-2.5" style={{ gridTemplateColumns: `repeat(${length}, 1fr)` }}>
+        <div key={ri} className="flex gap-1 sm:gap-2">
           {row.guess.map((ch, ci) => (
             <Tile
               key={ci}
@@ -104,24 +104,27 @@ function VirtualKeyboard({ length, usedKeys, onKey, onEnter, onBackspace, disabl
 
   const keyClass = (key: string) => {
     const m = usedKeys[key];
-    const base = 'px-2.5 py-3 sm:px-3 sm:py-3.5 rounded-md text-sm sm:text-sm font-bold select-none touch-manipulation transition-colors';
+    const base = 'flex-1 min-w-0 h-11 sm:h-12 flex items-center justify-center rounded-md text-xs sm:text-base font-bold select-none touch-manipulation transition-colors';
     if (m === 'correct') return `${base} bg-emerald-500 text-white`;
     if (m === 'present') return `${base} bg-amber-500 text-white`;
     if (m === 'absent') return `${base} bg-slate-700/60 text-slate-400`;
     return `${base} bg-dark-surfaced/60 text-dark-text hover:bg-dark-surfaced active:bg-dark-surfaced`;
   };
 
+  const actionClass =
+    'flex-[1.8] min-w-0 h-11 sm:h-12 flex items-center justify-center rounded-md text-xs sm:text-sm font-bold bg-dark-surfaced/60 text-dark-text hover:bg-dark-surfaced active:bg-dark-surfaced select-none touch-manipulation transition-colors';
+
   return (
-    <div className="w-full max-w-[500px] mx-auto space-y-2 sm:space-y-2.5 select-none">
+    <div className="w-full max-w-[520px] mx-auto space-y-1.5 sm:space-y-2 select-none">
       {rows.map((row, ri) => (
-        <div key={ri} className="flex justify-center gap-1.5 sm:gap-2">
-          {ri === 1 && (
+        <div key={ri} className="flex justify-center gap-1 sm:gap-1.5">
+          {ri === rows.length - 1 && (
             <button
               type="button"
-              className={`px-3 py-3 sm:px-4 sm:py-3.5 rounded-md text-sm sm:text-sm font-bold bg-dark-surfaced/60 text-dark-text hover:bg-dark-surfaced select-none touch-manipulation transition-colors ${disabled ? 'opacity-40' : ''}`}
-              onPointerDown={(e) => { e.preventDefault(); if (!disabled) onEnter(); }}
+              className={`${actionClass} ${disabled ? 'opacity-40' : ''}`}
+              onPointerDown={(e) => { e.preventDefault(); if (!disabled) onBackspace(); }}
             >
-              Enter
+              ⌫
             </button>
           )}
           {row.map((k) => (
@@ -137,10 +140,10 @@ function VirtualKeyboard({ length, usedKeys, onKey, onEnter, onBackspace, disabl
           {ri === rows.length - 1 && (
             <button
               type="button"
-              className={`px-3 py-3 sm:px-4 sm:py-3.5 rounded-md text-sm sm:text-sm font-bold bg-dark-surfaced/60 text-dark-text hover:bg-dark-surfaced select-none touch-manipulation transition-colors ${disabled ? 'opacity-40' : ''}`}
-              onPointerDown={(e) => { e.preventDefault(); if (!disabled) onBackspace(); }}
+              className={`${actionClass} ${disabled ? 'opacity-40' : ''}`}
+              onPointerDown={(e) => { e.preventDefault(); if (!disabled) onEnter(); }}
             >
-              ⌫
+              Enter
             </button>
           )}
         </div>
@@ -347,15 +350,15 @@ export default function Word404Page() {
     : state?.status === 'failed'
     ? '😔 Не угадали. Попробуйте другое слово'
     : state?.status === 'empty'
-    ? 'Слова закончились — похвастайтесть админу какой вы молодец'
+    ? 'Слова закончились — сообщите админу 🙂'
     : null;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       <div>
         <Link to="/games" className="text-sm text-dark-textMuted hover:text-primary-400">← Игры</Link>
-        <h1 className="text-2xl font-bold text-dark-text mt-1">404: Word Not Found</h1>
-        <p className="text-dark-textMuted text-sm">Угадайте слово из 4, 5 или 6 букв за 6 попыток</p>
+        <h1 className="text-xl sm:text-2xl font-bold text-dark-text mt-1">404: Word Not Found</h1>
+        <p className="hidden sm:block text-dark-textMuted text-sm">Угадайте слово из 4, 5 или 6 букв за 6 попыток</p>
       </div>
 
       {error && (
@@ -396,11 +399,11 @@ export default function Word404Page() {
       <Card className="overflow-hidden">
         <div className="p-3 sm:p-5">
           {loading ? (
-            <div className="space-y-2 max-w-[320px] mx-auto">
+            <div className="flex flex-col items-center gap-1 sm:gap-2">
               {Array.from({ length: 4 }, (_, i) => (
-                <div key={i} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${length}, 1fr)` }}>
+                <div key={i} className="flex gap-1 sm:gap-2">
                   {Array.from({ length }, (_, j) => (
-                    <div key={j} className="aspect-square skeleton rounded-md" />
+                    <div key={j} className="w-10 h-10 sm:w-14 sm:h-14 skeleton rounded-md" />
                   ))}
                 </div>
               ))}
@@ -455,7 +458,7 @@ export default function Word404Page() {
         disabled={disabled}
       />
 
-      <p className="text-xs text-dark-textMuted text-center">На телефоне и ПК: вводите буквы клавиатурой ниже или физической клавиатурой</p>
+      <p className="hidden sm:block text-xs text-dark-textMuted text-center">Вводите буквы клавиатурой ниже или физической клавиатурой</p>
 
       {/* Length filter for leaderboard */}
       <div className="flex gap-1.5">
