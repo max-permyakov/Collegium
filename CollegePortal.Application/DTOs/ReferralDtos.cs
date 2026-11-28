@@ -1,3 +1,5 @@
+using CollegePortal.Application.Referrals;
+
 namespace CollegePortal.Application.DTOs;
 
 public record ReferralInviteDto(
@@ -134,6 +136,53 @@ public record ChatBackgroundResultDto(
 );
 
 public record ChatBackgroundImageResult(
+    byte[] Bytes,
+    string ContentType,
+    DateTime? UpdatedAt
+);
+
+/// <summary>
+/// Full-site appearance purchased with the "app-theme" shop item: a theme code
+/// plus an optional blurred background image shared by every page.
+/// </summary>
+public record AppAppearanceDto(
+    bool Owned,
+    string? Theme,
+    int BackgroundBlur,
+    int BackgroundOpacity,
+    bool HasBackgroundImage,
+    DateTime? BackgroundImageUpdatedAt,
+    string? GradientStart,
+    string? GradientEnd
+);
+
+/// <summary>
+/// Partial update: only the fields present in the request are changed, so the
+/// client can pick a theme or move one slider without resending the rest.
+/// </summary>
+public record SetAppAppearanceRequestDto(
+    string? Theme,
+    int? BackgroundBlur,
+    int? BackgroundOpacity,
+    string? BackgroundImageDataUrl,
+    bool? RemoveBackgroundImage,
+    string? GradientStart = null,
+    string? GradientEnd = null
+);
+
+public record AppAppearanceResultDto(
+    bool Success,
+    string? Error,
+    string? Theme = null,
+    int BackgroundBlur = AppThemeCatalog.DefaultBlur,
+    int BackgroundOpacity = AppThemeCatalog.DefaultOpacity,
+    bool HasBackgroundImage = false,
+    DateTime? BackgroundImageUpdatedAt = null,
+    string? GradientStart = null,
+    string? GradientEnd = null
+);
+
+public record AppBackgroundImageResult(
     byte[] Bytes,
     string ContentType,
     DateTime? UpdatedAt

@@ -69,6 +69,30 @@ public class ApplicationUser : IdentityUser<Guid>
     /// <summary>When the custom background image last changed (cache busting).</summary>
     public DateTime? ChatBackgroundImageUpdatedAt { get; set; }
 
+    /// <summary>
+    /// Selected full-site theme code from <c>AppThemeCatalog</c>; null means the
+    /// default dark portal theme.
+    /// </summary>
+    public string? AppTheme { get; set; }
+
+    /// <summary>Start colour of the user-configured gradient theme.</summary>
+    public string? AppThemeGradientStart { get; set; }
+
+    /// <summary>End colour of the user-configured gradient theme.</summary>
+    public string? AppThemeGradientEnd { get; set; }
+
+    /// <summary>Blur applied to the full-site background image, in pixels.</summary>
+    public int AppBackgroundBlur { get; set; } = 18;
+
+    /// <summary>Opacity of the full-site background image in percent.</summary>
+    public int AppBackgroundOpacity { get; set; } = 100;
+
+    /// <summary>Custom full-site background image stored as a downscaled data URL.</summary>
+    public string? AppBackgroundImageDataUrl { get; set; }
+
+    /// <summary>When the full-site background image last changed (cache busting).</summary>
+    public DateTime? AppBackgroundImageUpdatedAt { get; set; }
+
     public StudentProfile? StudentProfile { get; set; }
     public ICollection<UserAuthProvider> AuthProviders { get; set; } = new List<UserAuthProvider>();
 }

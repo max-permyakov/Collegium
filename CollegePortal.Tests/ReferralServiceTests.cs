@@ -736,6 +736,229 @@ public class ReferralServiceTests : IDisposable
         (await _service.GetChatBackgroundAsync(Guid.NewGuid())).Should().BeNull();
     }
 
+    // ── full-site appearance ──────────────────────────────────────
+
+    [Fact]
+    public async Task SetAppAppearanceAsync_RequiresTheThemePurchase()
+    {
+        var user = NewUser("would-be-themer");
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+
+        var denied = await _service.SetAppAppearanceAsync(
+            user.Id,
+            new SetAppAppearanceRequestDto(
+                Theme: "hacker",
+                BackgroundBlur: 12,
+                BackgroundOpacity: 80,
+                BackgroundImageDataUrl: null,
+                RemoveBackgroundImage: null));
+
+        denied.Success.Should().BeFalse();
+        denied.Error.Should().Contain("Оформление");
+        (await _db.Users.AsNoTracking().SingleAsync(u => u.Id == user.Id))
+            .AppTheme.Should().BeNull();
+
+        await GrantAppThemeAsync(user.Id);
+
+        var allowed = await _service.SetAppAppearanceAsync(
+            user.Id,
+            new SetAppAppearanceRequestDto(
+                Theme: "HACKER",
+                BackgroundBlur: 12,
+                BackgroundOpacity: 80,
+                BackgroundImageDataUrl: null,
+                RemoveBackgroundImage: null));
+
+        allowed.Success.Should().BeTrue();
+        allowed.Theme.Should().Be("hacker");
+        allowed.BackgroundBlur.Should().Be(12);
+        allowed.BackgroundOpacity.Should().Be(80);
+    }
+
+    [Fact]
+    public async Task SetAppAppearanceAsync_RejectsUnknownThemeButAcceptsReset()
+    {
+        var user = NewUser("theme-tester");
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+        await GrantAppThemeAsync(user.Id);
+
+        var rejected = await _service.SetAppAppearanceAsync(
+            user.Id,
+            new SetAppAppearanceRequestDto("neon-dreams", null, null, null, null));
+
+        rejected.Success.Should().BeFalse();
+        rejected.Error.Should().Contain("коллекции");
+
+        var selected = await _service.SetAppAppearanceAsync(
+            user.Id,
+            new SetAppAppearanceRequestDto("gradient", null, null, null, null));
+        selected.Theme.Should().Be("gradient");
+
+        // "default" is the documented way for the client to clear the theme.
+        var cleared = await _service.SetAppAppearanceAsync(
+            user.Id,
+            new SetAppAppearanceRequestDto("default", null, null, null, null));
+
+        cleared.Success.Should().BeTrue();
+        cleared.Theme.Should().BeNull();
+        (await _db.Users.AsNoTracking().SingleAsync(u => u.Id == user.Id))
+            .AppTheme.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SetAppAppearanceAsync_ClampsSettingsAndServesTheImage()
+    {
+        var user = NewUser("app-photographer");
+        var stranger = NewUser("app-no-photo");
+        _db.Users.AddRange(user, stranger);
+        await _db.SaveChangesAsync();
+        await GrantAppThemeAsync(user.Id);
+        await GrantAppThemeAsync(stranger.Id);
+
+        var tooHigh = await _service.SetAppAppearanceAsync(
+            user.Id,
+            new SetAppAppearanceRequestDto(null, 9_999, 9_999, null, null));
+
+        tooHigh.Success.Should().BeTrue();
+        tooHigh.BackgroundBlur.Should().Be(AppThemeCatalog.MaxBlur);
+        tooHigh.BackgroundOpacity.Should().Be(AppThemeCatalog.MaxOpacity);
+
+        var tooLow = await _service.SetAppAppearanceAsync(
+            user.Id,
+            new SetAppAppearanceRequestDto(null, -50, -50, null, null));
+
+        tooLow.BackgroundBlur.Should().Be(AppThemeCatalog.MinBlur);
+        tooLow.BackgroundOpacity.Should().Be(AppThemeCatalog.MinOpacity);
+
+        var malformed = await _service.SetAppAppearanceAsync(
+            user.Id,
+            new SetAppAppearanceRequestDto(null, null, null, "not-a-data-url", null));
+
+        malformed.Success.Should().BeFalse();
+        malformed.Error.Should().Contain("Некорректный");
+
+        // A one-pixel PNG: valid data URL that must decode and round-trip.
+        var png =
+            "data:image/png;base64,"
+            + "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==";
+
+        var stored = await _service.SetAppAppearanceAsync(
+            user.Id,
+            new SetAppAppearanceRequestDto(null, null, null, png, null));
+
+        stored.Success.Should().BeTrue();
+        stored.HasBackgroundImage.Should().BeTrue();
+        stored.BackgroundImageUpdatedAt.Should().NotBeNull();
+
+        var image = await _service.GetAppBackgroundImageAsync(user.Id);
+        image.Should().NotBeNull();
+        image!.ContentType.Should().Be("image/png");
+        image.Bytes.Should().NotBeEmpty();
+        image.UpdatedAt.Should().Be(stored.BackgroundImageUpdatedAt);
+
+        (await _service.GetAppBackgroundImageAsync(stranger.Id)).Should().BeNull();
+
+        var removed = await _service.SetAppAppearanceAsync(
+            user.Id,
+            new SetAppAppearanceRequestDto(null, null, null, null, true));
+
+        removed.Success.Should().BeTrue();
+        removed.HasBackgroundImage.Should().BeFalse();
+        (await _service.GetAppBackgroundImageAsync(user.Id)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetAppAppearanceAsync_ReportsOwnershipAndDefaults()
+    {
+        var user = NewUser("appearance-reader");
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+
+        var beforePurchase = await _service.GetAppAppearanceAsync(user.Id);
+
+        beforePurchase.Should().NotBeNull();
+        beforePurchase!.Owned.Should().BeFalse();
+        beforePurchase.Theme.Should().BeNull();
+        beforePurchase.BackgroundBlur.Should().Be(AppThemeCatalog.DefaultBlur);
+        beforePurchase.BackgroundOpacity.Should().Be(AppThemeCatalog.DefaultOpacity);
+        beforePurchase.HasBackgroundImage.Should().BeFalse();
+
+        await GrantAppThemeAsync(user.Id);
+
+        (await _service.GetAppAppearanceAsync(user.Id))!.Owned.Should().BeTrue();
+        (await _service.GetAppAppearanceAsync(Guid.NewGuid())).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SetAppAppearanceAsync_StoresCustomGradientColours()
+    {
+        var user = NewUser("gradient-artist");
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+        await GrantAppThemeAsync(user.Id);
+
+        var selected = await _service.SetAppAppearanceAsync(
+            user.Id,
+            new SetAppAppearanceRequestDto(
+                AppThemeCatalog.CustomGradient,
+                null,
+                null,
+                null,
+                null,
+                "#FF00AA",
+                "#00ff7f"));
+
+        selected.Success.Should().BeTrue();
+        selected.Theme.Should().Be(AppThemeCatalog.CustomGradient);
+        // Colours are normalised to lower case so equal colours compare equal.
+        selected.GradientStart.Should().Be("#ff00aa");
+        selected.GradientEnd.Should().Be("#00ff7f");
+
+        var stored = await _service.GetAppAppearanceAsync(user.Id);
+        stored!.GradientStart.Should().Be("#ff00aa");
+        stored.GradientEnd.Should().Be("#00ff7f");
+
+        foreach (var invalid in new[] { "red", "#abc", "#1234567", "ff00aa", "#gggggg" })
+        {
+            var rejected = await _service.SetAppAppearanceAsync(
+                user.Id,
+                new SetAppAppearanceRequestDto(
+                    null, null, null, null, null, invalid, null));
+
+            rejected.Success.Should().BeFalse();
+            rejected.Error.Should().Contain("цвет");
+        }
+
+        // A rejected colour must not overwrite the stored one.
+        (await _service.GetAppAppearanceAsync(user.Id))!.GradientStart.Should().Be("#ff00aa");
+
+        // The gradient colours survive switching to another theme and back.
+        await _service.SetAppAppearanceAsync(
+            user.Id,
+            new SetAppAppearanceRequestDto("hacker", null, null, null, null));
+        var back = await _service.SetAppAppearanceAsync(
+            user.Id,
+            new SetAppAppearanceRequestDto(AppThemeCatalog.CustomGradient, null, null, null, null));
+
+        back.GradientStart.Should().Be("#ff00aa");
+        back.GradientEnd.Should().Be("#00ff7f");
+    }
+
+    /// <summary>Grants the full-site appearance purchase to a user.</summary>
+    private async Task GrantAppThemeAsync(Guid userId)
+    {
+        _db.UserPurchases.Add(new UserPurchase
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            ItemCode = ReferralShopCatalog.AppTheme,
+            PricePaid = 4
+        });
+        await _db.SaveChangesAsync();
+    }
+
     /// <summary>Grants the chat background purchase to a user.</summary>
     private async Task GrantBackgroundAsync(Guid userId)
     {

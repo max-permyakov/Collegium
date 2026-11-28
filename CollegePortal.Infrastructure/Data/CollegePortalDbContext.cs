@@ -64,6 +64,12 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
             entity.Property(e => e.ChatBackgroundBrightness).HasDefaultValue(100);
             entity.Property(e => e.ChatBackgroundSpeed).HasDefaultValue(100);
             entity.Property(e => e.ChatBackgroundOpacity).HasDefaultValue(100);
+            entity.Property(e => e.AppTheme).HasMaxLength(20);
+            entity.Property(e => e.AppThemeGradientStart).HasMaxLength(7);
+            entity.Property(e => e.AppThemeGradientEnd).HasMaxLength(7);
+            entity.Property(e => e.AppBackgroundBlur).HasDefaultValue(18);
+            entity.Property(e => e.AppBackgroundOpacity).HasDefaultValue(100);
+            entity.Property(e => e.AppBackgroundImageDataUrl).HasMaxLength(3_000_000);
             entity.Property(e => e.RegistrationSource).HasConversion<int>();
             entity.Property(e => e.LastAuthMethod).HasConversion<int?>();
             // PostgreSQL allows multiple NULLs in a unique index, so users

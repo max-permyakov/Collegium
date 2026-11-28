@@ -148,6 +148,35 @@ namespace CollegePortal.Infrastructure.Migrations
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("integer");
 
+                    b.Property<int>("AppBackgroundBlur")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(18);
+
+                    b.Property<string>("AppBackgroundImageDataUrl")
+                        .HasMaxLength(3000000)
+                        .HasColumnType("character varying(3000000)");
+
+                    b.Property<DateTime?>("AppBackgroundImageUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("AppBackgroundOpacity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(100);
+
+                    b.Property<string>("AppTheme")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("AppThemeGradientEnd")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<string>("AppThemeGradientStart")
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
                     b.Property<string>("AvatarFrameColor")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");

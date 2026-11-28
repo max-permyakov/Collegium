@@ -602,7 +602,202 @@ public class ReferralService : IReferralService
         return new ChatBackgroundImageResult(bytes, contentType, user.ChatBackgroundImageUpdatedAt);
     }
 
+    public async Task<AppAppearanceDto?> GetAppAppearanceAsync(
+        Guid userId,
+        CancellationToken ct = default)
+    {
+        var user = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new
+            {
+                u.AppTheme,
+                u.AppThemeGradientStart,
+                u.AppThemeGradientEnd,
+                u.AppBackgroundBlur,
+                u.AppBackgroundOpacity,
+                u.AppBackgroundImageDataUrl,
+                u.AppBackgroundImageUpdatedAt
+            })
+            .FirstOrDefaultAsync(ct);
+        if (user is null)
+            return null;
+
+        var owned = await _dbContext.UserPurchases
+            .AsNoTracking()
+            .AnyAsync(
+                p => p.UserId == userId && p.ItemCode == ReferralShopCatalog.AppTheme,
+                ct);
+
+        return new AppAppearanceDto(
+            owned,
+            user.AppTheme,
+            user.AppBackgroundBlur,
+            user.AppBackgroundOpacity,
+            !string.IsNullOrWhiteSpace(user.AppBackgroundImageDataUrl),
+            user.AppBackgroundImageUpdatedAt,
+            // Always hand the client usable colours: an unset custom gradient
+            // starts from the same palette as the built-in one.
+            user.AppThemeGradientStart ?? AppThemeCatalog.DefaultGradientStart,
+            user.AppThemeGradientEnd ?? AppThemeCatalog.DefaultGradientEnd);
+    }
+
+    public async Task<AppAppearanceResultDto> SetAppAppearanceAsync(
+        Guid userId,
+        SetAppAppearanceRequestDto request,
+        CancellationToken ct = default)
+    {
+        var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (user is null)
+            return AppAppearanceFailure("Пользователь не найден");
+
+        var owned = await _dbContext.UserPurchases
+            .AsNoTracking()
+            .AnyAsync(
+                p => p.UserId == userId && p.ItemCode == ReferralShopCatalog.AppTheme,
+                ct);
+        if (!owned)
+            return AppAppearanceFailure("Сначала купите «Оформление всего приложения» в магазине наград");
+
+        var changed = false;
+
+        if (request.Theme is not null)
+        {
+            if (string.IsNullOrWhiteSpace(request.Theme)
+                || string.Equals(request.Theme, AppThemeCatalog.Default, StringComparison.OrdinalIgnoreCase))
+            {
+                user.AppTheme = null;
+            }
+            else
+            {
+                var theme = AppThemeCatalog.FindTheme(request.Theme);
+                if (theme is null)
+                    return AppAppearanceFailure("Такой темы нет в коллекции");
+
+                user.AppTheme = theme.Code;
+            }
+
+            changed = true;
+        }
+
+        if (request.GradientStart is not null)
+        {
+            if (!AppThemeCatalog.TryNormalizeHexColor(request.GradientStart, out var start))
+                return AppAppearanceFailure("Некорректный цвет начала градиента");
+
+            user.AppThemeGradientStart = start;
+            changed = true;
+        }
+
+        if (request.GradientEnd is not null)
+        {
+            if (!AppThemeCatalog.TryNormalizeHexColor(request.GradientEnd, out var end))
+                return AppAppearanceFailure("Некорректный цвет конца градиента");
+
+            user.AppThemeGradientEnd = end;
+            changed = true;
+        }
+
+        if (request.BackgroundBlur is { } blur)
+        {
+            user.AppBackgroundBlur = Math.Clamp(
+                blur,
+                AppThemeCatalog.MinBlur,
+                AppThemeCatalog.MaxBlur);
+            changed = true;
+        }
+
+        if (request.BackgroundOpacity is { } opacity)
+        {
+            user.AppBackgroundOpacity = Math.Clamp(
+                opacity,
+                AppThemeCatalog.MinOpacity,
+                AppThemeCatalog.MaxOpacity);
+            changed = true;
+        }
+
+        if (request.RemoveBackgroundImage == true)
+        {
+            user.AppBackgroundImageDataUrl = null;
+            user.AppBackgroundImageUpdatedAt = null;
+            changed = true;
+        }
+        else if (request.BackgroundImageDataUrl is not null)
+        {
+            if (request.BackgroundImageDataUrl.Length == 0)
+            {
+                user.AppBackgroundImageDataUrl = null;
+                user.AppBackgroundImageUpdatedAt = null;
+            }
+            else
+            {
+                if (!TryDecodeDataUrlImage(
+                        request.BackgroundImageDataUrl,
+                        out _,
+                        out _,
+                        out var imageError))
+                    return AppAppearanceFailure(imageError!);
+
+                user.AppBackgroundImageDataUrl = request.BackgroundImageDataUrl;
+                user.AppBackgroundImageUpdatedAt = DateTime.UtcNow;
+            }
+
+            changed = true;
+        }
+
+        if (changed)
+            await _dbContext.SaveChangesAsync(ct);
+
+        return new AppAppearanceResultDto(
+            true,
+            null,
+            user.AppTheme,
+            user.AppBackgroundBlur,
+            user.AppBackgroundOpacity,
+            !string.IsNullOrWhiteSpace(user.AppBackgroundImageDataUrl),
+            user.AppBackgroundImageUpdatedAt,
+            user.AppThemeGradientStart ?? AppThemeCatalog.DefaultGradientStart,
+            user.AppThemeGradientEnd ?? AppThemeCatalog.DefaultGradientEnd);
+    }
+
+    public async Task<AppBackgroundImageResult?> GetAppBackgroundImageAsync(
+        Guid userId,
+        CancellationToken ct = default)
+    {
+        var user = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new
+            {
+                u.AppBackgroundImageDataUrl,
+                u.AppBackgroundImageUpdatedAt
+            })
+            .FirstOrDefaultAsync(ct);
+        if (user is null || string.IsNullOrWhiteSpace(user.AppBackgroundImageDataUrl))
+            return null;
+
+        var owned = await _dbContext.UserPurchases
+            .AsNoTracking()
+            .AnyAsync(
+                p => p.UserId == userId && p.ItemCode == ReferralShopCatalog.AppTheme,
+                ct);
+        if (!owned)
+            return null;
+
+        if (!TryDecodeDataUrlImage(
+                user.AppBackgroundImageDataUrl,
+                out var bytes,
+                out var contentType,
+                out _))
+            return null;
+
+        return new AppBackgroundImageResult(bytes, contentType, user.AppBackgroundImageUpdatedAt);
+    }
+
     private static ChatBackgroundResultDto ChatBackgroundFailure(string error) =>
+        new(false, error);
+
+    private static AppAppearanceResultDto AppAppearanceFailure(string error) =>
         new(false, error);
 
     /// <summary>

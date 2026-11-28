@@ -35,6 +35,7 @@ public static class ReferralShopCatalog
     public const string NicknameColor = "nickname-color";
     public const string GoldBadge = "gold-badge";
     public const string ChatBackground = "chat-background";
+    public const string AppTheme = "app-theme";
 
     public static readonly ReferralShopItemDefinition[] Items =
     [
@@ -73,7 +74,13 @@ public static class ReferralShopCatalog
             "Фон чата",
             "Шесть анимированных фонов — цифровой дождь, звёзды, снег, пузырьки, светлячки и северное сияние. Настройте яркость, скорость и прозрачность или загрузите своё изображение.",
             "🌌",
-            3)
+            3),
+        new(
+            AppTheme,
+            "Оформление всего приложения",
+            "Семь тем на выбор — хакерская, космическая, VS Code, математическая, светлая, градиент и свой градиент с любыми цветами — по всему порталу, а ещё своя фоновая картинка с размытием.",
+            "🪄",
+            4)
     ];
 
     /// <summary>

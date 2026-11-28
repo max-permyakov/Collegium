@@ -149,6 +149,52 @@ public class ReferralsController : ControllerBase
         return File(image.Bytes, image.ContentType);
     }
 
+    [HttpGet("me/appearance")]
+    public async Task<IActionResult> GetAppAppearance(CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+            return Unauthorized();
+
+        var result = await _referralService.GetAppAppearanceAsync(userId.Value, ct);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpPut("me/appearance")]
+    public async Task<IActionResult> SetAppAppearance(
+        [FromBody] SetAppAppearanceRequestDto request,
+        CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+            return Unauthorized();
+
+        var result = await _referralService.SetAppAppearanceAsync(userId.Value, request, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    [HttpGet("me/appearance/image")]
+    public async Task<IActionResult> GetAppBackgroundImage(CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+            return Unauthorized();
+
+        var image = await _referralService.GetAppBackgroundImageAsync(userId.Value, ct);
+        if (image is null)
+            return NotFound();
+
+        if (image.UpdatedAt.HasValue)
+        {
+            Response.Headers["Last-Modified"] = image.UpdatedAt.Value
+                .ToUniversalTime()
+                .ToString("R");
+        }
+
+        Response.Headers.CacheControl = "private, max-age=86400";
+        return File(image.Bytes, image.ContentType);
+    }
+
     [HttpGet("rewards/{code}/download")]
     public async Task<IActionResult> DownloadReward(string code, CancellationToken ct)
     {

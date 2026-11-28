@@ -50,6 +50,23 @@ public interface IReferralService
         Guid userId,
         CancellationToken ct = default);
 
+    /// <summary>Current full-site appearance settings of the user (owned or not).</summary>
+    Task<AppAppearanceDto?> GetAppAppearanceAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Updates the full-site theme, the background image and its blur/opacity.
+    /// Requires the "app-theme" shop item; null fields are untouched.
+    /// </summary>
+    Task<AppAppearanceResultDto> SetAppAppearanceAsync(
+        Guid userId,
+        SetAppAppearanceRequestDto request,
+        CancellationToken ct = default);
+
+    /// <summary>Decoded full-site background image, or null when absent.</summary>
+    Task<AppBackgroundImageResult?> GetAppBackgroundImageAsync(
+        Guid userId,
+        CancellationToken ct = default);
+
     /// <summary>
     /// Returns the configured protected file for an owned downloadable reward,
     /// or null when the item does not exist or is not owned.
