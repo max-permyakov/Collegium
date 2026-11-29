@@ -4,7 +4,7 @@ namespace CollegePortal.Application.Services;
 
 public interface IAdminService
 {
-    Task<AdminUsersPageDto> GetUsersAsync(int page, int pageSize, string? query, CancellationToken ct = default);
+    Task<AdminUsersPageDto> GetUsersAsync(int page, int pageSize, string? query, string? sortBy = null, string? sortDir = null, CancellationToken ct = default);
     Task<IReadOnlyList<AdminUserDto>> GetUsersForExportAsync(CancellationToken ct = default);
     Task<StatisticsDto> GetStatisticsAsync(CancellationToken ct = default);
     Task<ProfileDto?> GetUserDetailAsync(Guid adminUserId, Guid targetUserId, CancellationToken ct = default);

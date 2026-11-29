@@ -67,6 +67,10 @@ export interface AdminUserDto {
   diaryLogin?: string | null;
   /** Дневник не вернул студенческую роль (teacherId/studentId == 0) — вероятно, преподаватель/сотрудник. */
   diaryNotStudent?: boolean;
+  /** Сколько успешных приглашений принёс пользователь. */
+  referralsCount?: number;
+  /** Баланс KepkaCoins. */
+  kepkaCoins?: number;
 }
 
 /** Данные дневникового аккаунта: логин и SHA-256 хеш пароля (только для админов). */

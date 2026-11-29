@@ -260,7 +260,7 @@ export const referralsApi = {
 
 export const adminApi = {
   getStatistics: () => api.get<StatisticsDto>('/admin/statistics'),
-  getUsers: (params?: { page?: number; pageSize?: number; q?: string }) =>
+  getUsers: (params?: { page?: number; pageSize?: number; q?: string; sort?: string; dir?: 'asc' | 'desc' }) =>
     api.get<AdminUsersPageDto>('/admin/users', { params, timeout: 30000 }),
   getUser: (id: string) => api.get<ProfileDto>(`/admin/users/${id}`),
   setRole: (id: string, role: 'Student' | 'Admin') => api.post(`/admin/users/${id}/role`, { role }),

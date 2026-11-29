@@ -73,6 +73,8 @@ public class AdminService : IAdminService
         int page,
         int pageSize,
         string? query,
+        string? sortBy = null,
+        string? sortDir = null,
         CancellationToken ct = default)
     {
         page = Math.Max(1, page);
@@ -85,6 +87,8 @@ public class AdminService : IAdminService
             usersQuery,
             skip: (page - 1) * pageSize,
             take: pageSize,
+            sortBy,
+            sortDir,
             ct);
 
         return new AdminUsersPageDto(items.ToArray(), total, page, pageSize);
@@ -92,7 +96,7 @@ public class AdminService : IAdminService
 
     public async Task<IReadOnlyList<AdminUserDto>> GetUsersForExportAsync(CancellationToken ct = default)
     {
-        return await LoadUsersAsync(_dbContext.Users.AsNoTracking(), skip: null, take: null, ct);
+        return await LoadUsersAsync(_dbContext.Users.AsNoTracking(), skip: null, take: null, null, null, ct);
     }
 
     private static IQueryable<ApplicationUser> ApplyUserSearch(
@@ -111,15 +115,59 @@ public class AdminService : IAdminService
             (u.StudentProfile != null && u.StudentProfile.StudyGroup.Name.ToLower().Contains(term)));
     }
 
-    private static async Task<List<AdminUserDto>> LoadUsersAsync(
+    /// <summary>
+    /// Applies the requested ordering to the users query. Unknown keys fall back
+    /// to the alphabetical order. Null values (no group / no activity) always
+    /// sort last so the list stays readable in both directions.
+    /// </summary>
+    private IQueryable<ApplicationUser> ApplyUserSort(
+        IQueryable<ApplicationUser> usersQuery,
+        string? sortBy,
+        string? sortDir)
+    {
+        var key = (sortBy ?? "name").Trim().ToLowerInvariant();
+        bool? desc = string.IsNullOrWhiteSpace(sortDir)
+            ? null
+            : sortDir.Trim().Equals("desc", StringComparison.OrdinalIgnoreCase);
+
+        IOrderedQueryable<ApplicationUser> ordered = key switch
+        {
+            "lastactivity" => (desc ?? true)
+                ? usersQuery.OrderBy(u => u.LastActivityAt == null).ThenByDescending(u => u.LastActivityAt)
+                : usersQuery.OrderBy(u => u.LastActivityAt == null).ThenBy(u => u.LastActivityAt),
+            "course" => (desc ?? false)
+                ? usersQuery.OrderBy(u => u.StudentProfile == null).ThenByDescending(u => u.StudentProfile!.StudyGroup.Course)
+                : usersQuery.OrderBy(u => u.StudentProfile == null).ThenBy(u => u.StudentProfile!.StudyGroup.Course),
+            "group" => (desc ?? false)
+                ? usersQuery.OrderBy(u => u.StudentProfile == null).ThenByDescending(u => u.StudentProfile!.StudyGroup.Name)
+                : usersQuery.OrderBy(u => u.StudentProfile == null).ThenBy(u => u.StudentProfile!.StudyGroup.Name),
+            "referrals" => (desc ?? true)
+                ? usersQuery.OrderByDescending(u => _dbContext.Referrals.Count(r => r.InviterUserId == u.Id))
+                : usersQuery.OrderBy(u => _dbContext.Referrals.Count(r => r.InviterUserId == u.Id)),
+            "coins" => (desc ?? true)
+                ? usersQuery.OrderByDescending(u => u.KepkaCoins)
+                : usersQuery.OrderBy(u => u.KepkaCoins),
+            _ => (desc ?? false)
+                ? usersQuery.OrderByDescending(u => u.DisplayName)
+                : usersQuery.OrderBy(u => u.DisplayName),
+        };
+
+        return ordered
+            .ThenBy(u => u.DisplayName)
+            .ThenBy(u => u.Id);
+    }
+
+    private async Task<List<AdminUserDto>> LoadUsersAsync(
         IQueryable<ApplicationUser> usersQuery,
         int? skip,
         int? take,
+        string? sortBy,
+        string? sortDir,
         CancellationToken ct)
     {
-        var projected = usersQuery
-            .OrderBy(u => u.DisplayName)
-            .ThenBy(u => u.Id)
+        var ordered = ApplyUserSort(usersQuery, sortBy, sortDir);
+
+        var projected = ordered
             .Select(u => new
             {
                 u.Id,
@@ -143,7 +191,9 @@ public class AdminService : IAdminService
                 u.LastAuthMethod,
                 HasDiaryLink = u.StudentProfile != null && u.StudentProfile.ExternalStudentId != null,
                 DiaryLoginVal = u.StudentProfile != null ? u.StudentProfile.DiaryLogin : null,
-                DiaryNotStudent = u.StudentProfile != null && u.StudentProfile.ExternalStudentId == 0
+                DiaryNotStudent = u.StudentProfile != null && u.StudentProfile.ExternalStudentId == 0,
+                ReferralsCount = _dbContext.Referrals.Count(r => r.InviterUserId == u.Id),
+                u.KepkaCoins
             });
 
         if (skip is int skipCount)
@@ -175,7 +225,9 @@ public class AdminService : IAdminService
             u.LastAuthMethod,
             u.HasDiaryLink,
             u.DiaryLoginVal,
-            u.DiaryNotStudent
+            u.DiaryNotStudent,
+            u.ReferralsCount,
+            u.KepkaCoins
         )).ToList();
     }
 

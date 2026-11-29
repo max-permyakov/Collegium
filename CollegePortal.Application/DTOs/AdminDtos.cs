@@ -24,7 +24,9 @@ public record AdminUserDto(
     AuthMethod? LastAuthMethod,
     bool HasDiaryLink,
     string? DiaryLogin = null,
-    bool DiaryNotStudent = false
+    bool DiaryNotStudent = false,
+    int ReferralsCount = 0,
+    int KepkaCoins = 0
 );
 
 

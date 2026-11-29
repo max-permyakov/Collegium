@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../services/api';
@@ -18,6 +18,18 @@ import { FunLoader } from '../../components/ambient/FunLoader';
 import { ADMIN } from '../../components/ambient/loadPhrases';
 
 const PAGE_SIZE = 25;
+
+type SortKey = 'name' | 'lastActivity' | 'course' | 'group' | 'referrals' | 'coins';
+type SortDir = 'asc' | 'desc';
+
+const SORT_OPTIONS: { key: SortKey; label: string; defaultDir: SortDir }[] = [
+  { key: 'name', label: 'По имени', defaultDir: 'asc' },
+  { key: 'lastActivity', label: 'По времени захода', defaultDir: 'desc' },
+  { key: 'course', label: 'По курсу', defaultDir: 'asc' },
+  { key: 'group', label: 'По группе', defaultDir: 'asc' },
+  { key: 'referrals', label: 'По рефералам', defaultDir: 'desc' },
+  { key: 'coins', label: 'По коинам', defaultDir: 'desc' },
+];
 
 const headmanLabel: Record<string, string> = {
   None: '—',
@@ -95,6 +107,8 @@ export function UsersTab() {
 
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [sortKey, setSortKey] = useState<SortKey>('name');
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
   const [permTarget, setPermTarget] = useState<AdminUserDto | null>(null);
@@ -104,13 +118,15 @@ export function UsersTab() {
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
 
   const { data, isLoading, isFetching, error, refetch } = useQuery<AdminUsersPageDto>({
-    queryKey: ['admin', 'users', page, debouncedSearch],
+    queryKey: ['admin', 'users', page, debouncedSearch, sortKey, sortDir],
     queryFn: async () =>
       (
         await adminApi.getUsers({
           page,
           pageSize: PAGE_SIZE,
           q: debouncedSearch || undefined,
+          sort: sortKey,
+          dir: sortDir,
         })
       ).data,
     placeholderData: keepPreviousData,
@@ -150,6 +166,41 @@ export function UsersTab() {
 
   const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const to = Math.min(page * PAGE_SIZE, total);
+
+  const toggleSort = (key: SortKey) => {
+    setPage(1);
+    if (key === sortKey) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+      return;
+    }
+    setSortKey(key);
+    setSortDir(SORT_OPTIONS.find((o) => o.key === key)?.defaultDir ?? 'asc');
+  };
+
+  const changeSort = (key: SortKey) => {
+    setPage(1);
+    setSortKey(key);
+    setSortDir(SORT_OPTIONS.find((o) => o.key === key)?.defaultDir ?? 'asc');
+  };
+
+  const SortHeader = ({ k, children, className }: { k: SortKey; children: ReactNode; className?: string }) => (
+    <th
+      className={`py-2 px-3 font-medium ${className ?? ''}`}
+      aria-sort={sortKey === k ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+    >
+      <button
+        type="button"
+        onClick={() => toggleSort(k)}
+        className="inline-flex items-center gap-1 hover:text-dark-text transition-colors"
+        title="Нажмите, чтобы изменить сортировку"
+      >
+        {children}
+        <span className="text-[10px] opacity-70">
+          {sortKey === k ? (sortDir === 'asc' ? '▲' : '▼') : '↕'}
+        </span>
+      </button>
+    </th>
+  );
 
   const renderActions = (u: AdminUserDto) => {
     const busy = busyId === u.id;
@@ -258,6 +309,36 @@ export function UsersTab() {
         </span>
       </div>
 
+      {/* Сортировка списка */}
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor="users-sort" className="text-sm text-dark-textMuted">
+          Сортировка:
+        </label>
+        <select
+          id="users-sort"
+          className="input py-1.5 text-sm w-auto"
+          value={sortKey}
+          onChange={(e) => changeSort(e.target.value as SortKey)}
+        >
+          {SORT_OPTIONS.map((o) => (
+            <option key={o.key} value={o.key}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            setPage(1);
+            setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+          }}
+          title={sortDir === 'asc' ? 'По возрастанию' : 'По убыванию'}
+        >
+          {sortDir === 'asc' ? '↑ по возрастанию' : '↓ по убыванию'}
+        </Button>
+      </div>
+
       {/* Сводка безопасности: сколько на странице дневниковых аккаунтов без студенческой роли */}
       {!isLoading && users.some((u) => u.diaryNotStudent) && (
         <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-sm flex items-center justify-between gap-3">
@@ -310,12 +391,16 @@ export function UsersTab() {
       ) : (
         <>
           <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-sm border-collapse">
+            <table className="w-full min-w-[1120px] text-sm border-collapse">
               <thead>
                 <tr className="text-left text-dark-textMuted border-b border-dark-border">
-                  <th className="py-2 px-3 font-medium">ФИО / логин</th>
-                  <th className="py-2 px-3 font-medium">Группа</th>
+                  <SortHeader k="name">ФИО / логин</SortHeader>
+                  <SortHeader k="group">Группа</SortHeader>
+                  <SortHeader k="course">Курс</SortHeader>
+                  <SortHeader k="lastActivity">Заход</SortHeader>
                   <th className="py-2 px-3 font-medium">Балл</th>
+                  <SortHeader k="referrals">Рефералы</SortHeader>
+                  <SortHeader k="coins">Коины</SortHeader>
                   <th className="py-2 px-3 font-medium">Контакты</th>
                   <th className="py-2 px-3 font-medium">Роль</th>
                   <th className="py-2 px-3 font-medium">Статус</th>
@@ -334,7 +419,6 @@ export function UsersTab() {
                         {shortName(u.displayName)}
                       </Link>
                       <div className="text-xs text-dark-textMuted">{u.login}</div>
-                      <ActivityLine lastActivityAt={u.lastActivityAt} />
                       {u.diaryNotStudent && (
                         <button
                           className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/30 text-red-400 hover:bg-red-500/25 transition-colors"
@@ -344,9 +428,12 @@ export function UsersTab() {
                         </button>
                       )}
                     </td>
+                    <td className="py-2 px-3 text-dark-textMuted">{u.studyGroupName || '—'}</td>
                     <td className="py-2 px-3 text-dark-textMuted">
-                      {u.studyGroupName || '—'}
-                      {u.course ? <span className="block text-xs">курс {u.course}</span> : null}
+                      {u.course ?? <span className="text-dark-textMuted">—</span>}
+                    </td>
+                    <td className="py-2 px-3">
+                      <ActivityLine lastActivityAt={u.lastActivityAt} />
                     </td>
                     <td className="py-2 px-3 text-dark-text">
                       {u.averageMark != null ? (
@@ -355,6 +442,8 @@ export function UsersTab() {
                         <span className="text-dark-textMuted">—</span>
                       )}
                     </td>
+                    <td className="py-2 px-3 text-dark-text font-mono">{u.referralsCount ?? 0}</td>
+                    <td className="py-2 px-3 text-dark-text font-mono">{u.kepkaCoins ?? 0}</td>
                     <td className="py-2 px-3 text-dark-textMuted text-xs">
                       {u.email ? <div className="truncate max-w-[180px]">{u.email}</div> : <div>—</div>}
                       {u.phoneNumber ? <div>{u.phoneNumber}</div> : null}
@@ -374,7 +463,7 @@ export function UsersTab() {
                 {/* Панель проверки дневникового аккаунта — сразу под строкой пользователя */}
                 {users.filter((u) => u.diaryNotStudent && diaryPanelId === u.id).map((u) => (
                   <tr key={`${u.id}-diary`}>
-                    <td colSpan={8} className="py-2 px-3">
+                    <td colSpan={12} className="py-2 px-3">
                       <DiarySecurityPanel userId={u.id} />
                     </td>
                   </tr>
@@ -418,11 +507,22 @@ export function UsersTab() {
                   <div className="text-dark-textMuted">
                     <span className="text-dark-text">Группа: </span>
                     {u.studyGroupName || '—'}
-                    {u.course ? ` · курс ${u.course}` : ''}
+                  </div>
+                  <div className="text-dark-textMuted">
+                    <span className="text-dark-text">Курс: </span>
+                    {u.course ?? '—'}
                   </div>
                   <div className="text-dark-textMuted">
                     <span className="text-dark-text">Балл: </span>
                     {u.averageMark != null ? u.averageMark.toFixed(2) : '—'}
+                  </div>
+                  <div className="text-dark-textMuted">
+                    <span className="text-dark-text">Рефералы: </span>
+                    {u.referralsCount ?? 0}
+                  </div>
+                  <div className="text-dark-textMuted">
+                    <span className="text-dark-text">Коины: </span>
+                    {u.kepkaCoins ?? 0}
                   </div>
                 </div>
 

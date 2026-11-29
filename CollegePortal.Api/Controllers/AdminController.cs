@@ -42,17 +42,20 @@ public class AdminController : ControllerBase
         [FromQuery] int? page = null,
         [FromQuery] int? pageSize = null,
         [FromQuery] string? q = null,
+        [FromQuery] string? sort = null,
+        [FromQuery] string? dir = null,
         CancellationToken ct = default)
     {
         // Older clients (for example a PWA still running a cached bundle) call
         // this endpoint without paging parameters and expect a plain array.
-        if (page is null && pageSize is null && string.IsNullOrWhiteSpace(q))
+        if (page is null && pageSize is null && string.IsNullOrWhiteSpace(q)
+            && string.IsNullOrWhiteSpace(sort) && string.IsNullOrWhiteSpace(dir))
         {
             var allUsers = await _adminService.GetUsersForExportAsync(ct);
             return Ok(allUsers);
         }
 
-        var users = await _adminService.GetUsersAsync(page ?? 1, pageSize ?? 25, q, ct);
+        var users = await _adminService.GetUsersAsync(page ?? 1, pageSize ?? 25, q, sort, dir, ct);
         return Ok(users);
     }
 
