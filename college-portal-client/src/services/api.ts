@@ -447,7 +447,7 @@ export const knowledgeApi = {
   }) => api.get<KnowledgeFilesResponseDto>('/knowledge/files', { params }),
   upload: (
     file: Blob,
-    params: { group: string; category: KnowledgeFileCategory; fileName: string },
+    params: { group: string; category: KnowledgeFileCategory; fileName: string; description?: string },
     onProgress?: (percent: number) => void,
     signal?: AbortSignal,
   ) =>

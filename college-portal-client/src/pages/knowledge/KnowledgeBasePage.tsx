@@ -30,6 +30,7 @@ const CATEGORY_FILTERS: Array<{ value: 'all' | KnowledgeFileCategory; label: str
 ];
 
 const MAX_FILE_BYTES = 512 * 1024 * 1024;
+const MAX_DESCRIPTION_LENGTH = 500;
 const PAGE_SIZE = 24;
 const EMPTY_GROUPS: KnowledgeOverviewDto['groups'] = [];
 
@@ -117,6 +118,14 @@ function FileRow({
           <p className="break-words font-medium text-dark-text" title={file.fileName}>
             {file.fileName}
           </p>
+          {file.description && (
+            <p
+              className="mt-0.5 line-clamp-2 break-words text-sm text-dark-textMuted"
+              title={file.description}
+            >
+              {file.description}
+            </p>
+          )}
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dark-textMuted">
             <CategoryBadge category={file.category} />
             <span>{formatFileSize(file.sizeBytes)}</span>
@@ -174,6 +183,7 @@ export function KnowledgeBasePage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
 
   const [uploadCategory, setUploadCategory] = useState<KnowledgeFileCategory>('Practical');
+  const [uploadDescription, setUploadDescription] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -272,10 +282,16 @@ export function KnowledgeBasePage() {
     try {
       await knowledgeApi.upload(
         file,
-        { group: effectiveGroup, category: uploadCategory, fileName: file.name },
+        {
+          group: effectiveGroup,
+          category: uploadCategory,
+          fileName: file.name,
+          description: uploadDescription.trim() || undefined,
+        },
         percent => setUploadProgress(percent),
       );
       notifySuccess(`«${file.name}» загружен`);
+      setUploadDescription('');
       invalidate();
     } catch (err) {
       notifyFailure(err, extractErrorMessage(err, 'Не удалось загрузить файл'));
@@ -376,8 +392,8 @@ export function KnowledgeBasePage() {
                       type="search"
                       value={search}
                       onChange={e => setSearch(e.target.value)}
-                      placeholder="Поиск по названию файла"
-                      aria-label="Поиск по названию файла"
+                      placeholder="Поиск по названию или описанию"
+                      aria-label="Поиск по названию или описанию"
                       className="input pl-9"
                     />
                   </div>
@@ -492,6 +508,22 @@ export function KnowledgeBasePage() {
                       <option key={key} value={key}>{CATEGORY_LABELS[key]}</option>
                     ))}
                   </select>
+
+                  <label className="block text-sm font-medium text-dark-text" htmlFor="knowledge-description">
+                    Описание <span className="font-normal text-dark-textMuted">(необязательно)</span>
+                  </label>
+                  <textarea
+                    id="knowledge-description"
+                    className="input min-h-[72px] resize-y"
+                    value={uploadDescription}
+                    onChange={e => setUploadDescription(e.target.value)}
+                    maxLength={MAX_DESCRIPTION_LENGTH}
+                    placeholder="Например: практическая работа №3, вариант 2"
+                    disabled={uploading}
+                  />
+                  <p className="-mt-1 text-right text-xs text-dark-textMuted">
+                    {uploadDescription.length}/{MAX_DESCRIPTION_LENGTH}
+                  </p>
 
                   <div
                     onDragOver={e => { e.preventDefault(); setDragging(true); }}

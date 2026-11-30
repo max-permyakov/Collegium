@@ -26,6 +26,7 @@ export interface KnowledgeFileDto {
   groupKey: string;
   category: KnowledgeFileCategory;
   fileName: string;
+  description?: string | null;
   contentType: string;
   sizeBytes: number;
   uploaderId: string;

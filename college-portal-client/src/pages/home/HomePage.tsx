@@ -277,165 +277,170 @@ export function HomePage() {
         </a>
       </div>
 
-      {/* Настроение дня: реакция на количество пар и отметок за сегодня */}
-      <DayMood todayAll={dashboardData.todayAll} marksToday={gradeDayIndex.get(todayISO)} />
-
-      {/* Расписание одного дня с переходом вчера / завтра */}
-      <Card variant="hover" className="min-w-0 overflow-hidden">
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 mb-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => toggleDay(-1)}
-              className="btn-ghost shrink-0 rounded-xl p-2"
-              aria-label="Предыдущий день"
-              title="Предыдущий день"
-            >
-              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
-            </button>
-            <div className="min-w-0">
-              <CardTitle className="flex flex-wrap items-center gap-2">
-                <span className="truncate">{relativeLabel ?? 'Расписание'}</span>
-                {selectedDay?.source === 'kkepik' && (
-                  <Badge variant="primary" className="shrink-0 text-[10px]">
-                    <span className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-                    от kkepik
-                  </Badge>
-                )}
-              </CardTitle>
-              <p className="mt-0.5 text-sm capitalize text-dark-textMuted">{selectedDateLabel}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => toggleDay(1)}
-              className="btn-ghost shrink-0 rounded-xl p-2"
-              aria-label="Следующий день"
-              title="Следующий день"
-            >
-              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
-            </button>
+      {/* Верх главной: разделы слева, расписание дня справа. На мобильном
+          разделы идут сверху, расписание — под ними. */}
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <section aria-labelledby="home-menu-title" className="min-w-0">
+          <div className="mb-3 flex items-baseline justify-between gap-2">
+            <h2 id="home-menu-title" className="text-lg font-semibold text-dark-text">Разделы</h2>
+            <span className="hidden text-xs text-dark-textMuted sm:inline">Всё важное — в один клик</span>
           </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => void loadWeek(weekStartOfISO(selectedISO))}
-              aria-label="Обновить расписание"
-              title="Обновить расписание"
-              loading={scheduleLoading}
-            >
-              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-            </Button>
-            {selectedISO !== todayISO && (
-              <Button variant="secondary" size="sm" onClick={() => setSelectedISO(todayISO)}>
-                Сегодня
-              </Button>
-            )}
-            {selectedDay?.isShort && <Badge variant="warning">Короткий день</Badge>}
-          </div>
-        </CardHeader>
-
-        <CardContent>
-          {scheduleLoading ? (
-            <p className="py-8 text-center text-dark-textMuted">Загрузка расписания…</p>
-          ) : scheduleError ? (
-            <div className="py-8 text-center">
-              <p className="text-dark-textMuted">{scheduleError}</p>
-              <Button
-                variant="secondary"
-                size="sm"
-                className="mt-3"
-                onClick={() => void loadWeek(weekStartOfISO(selectedISO))}
-              >
-                Повторить
-              </Button>
-            </div>
-          ) : selectedDay?.isHoliday ? (
-            <p className="py-8 text-center text-dark-textMuted">🎉 Выходной день</p>
-          ) : selectedLessons.length > 0 ? (
-            <div className="space-y-2">
-              {selectedLessons.map((lesson, i) => {
-                const past = selectedISO === todayISO && lesson.endTime < nowTime;
-                return (
-                  <div
-                    key={`${lesson.startTime}-${i}`}
-                    className={`min-w-0 rounded-xl border border-dark-border bg-dark-bg p-3 transition-opacity ${
-                      past ? 'opacity-60' : ''
-                    }`}
-                  >
-                    <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                      <Badge variant="primary">
-                        {_formatTime(lesson.startTime)} - {_formatTime(lesson.endTime)}
-                      </Badge>
-                      <span className="text-xs text-dark-textMuted">пара {i + 1}</span>
-                      {past && <span className="text-xs text-dark-textMuted">прошла</span>}
-                    </div>
-                    <p className="break-words font-medium text-dark-text">{lesson.name}</p>
-                    {lesson.classroom && lesson.classroom.name && (
-                      <RoomButton
-                        roomName={lesson.classroom.name}
-                        lessonName={lesson.name}
-                        teacherName={teacherShort(lesson.teacher)}
-                        className="mt-1 block break-words text-left text-sm text-primary-400 hover:text-primary-300 hover:underline disabled:opacity-60"
-                      />
-                    )}
-                    {lesson.teacher && (
-                      <p className="break-words text-sm text-dark-textMuted">{teacherShort(lesson.teacher)}</p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="py-8 text-center text-dark-textMuted">Пар нет — отдыхайте</p>
-          )}
-        </CardContent>
-
-        <CardFooter>
-          <Link to="/schedule" className="w-full">
-            <Button variant="ghost" className="w-full">Открыть расписание</Button>
-          </Link>
-        </CardFooter>
-      </Card>
-
-      {/* Быстрое меню разделов портала */}
-      <section aria-labelledby="home-menu-title">
-        <div className="mb-3 flex items-baseline justify-between gap-2">
-          <h2 id="home-menu-title" className="text-lg font-semibold text-dark-text">Разделы</h2>
-          <span className="text-xs text-dark-textMuted">Всё важное — в один клик</span>
-        </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {MENU_TILES.map(tile => (
-            <Link key={tile.to} to={tile.to} className="group min-w-0">
-              <Card
-                variant="hover"
-                padding="sm"
-                className="flex h-full items-center gap-3 bg-gradient-to-br transition-colors"
-              >
-                <span
-                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-xl ${tile.tone}`}
-                  aria-hidden="true"
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-2">
+            {MENU_TILES.map(tile => (
+              <Link key={tile.to} to={tile.to} className="group min-w-0">
+                <Card
+                  variant="hover"
+                  padding="sm"
+                  className="flex h-full items-center gap-3 bg-gradient-to-br transition-colors"
                 >
-                  {tile.icon}
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate font-medium text-dark-text transition-colors group-hover:text-primary-400">
-                    {tile.title}
+                  <span
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-lg ${tile.tone}`}
+                    aria-hidden="true"
+                  >
+                    {tile.icon}
                   </span>
-                  <span className="block truncate text-xs text-dark-textMuted">{tile.hint}</span>
-                </span>
-              </Card>
-            </Link>
-          ))}
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium text-dark-text transition-colors group-hover:text-primary-400">
+                      {tile.title}
+                    </span>
+                    <span className="block truncate text-xs text-dark-textMuted">{tile.hint}</span>
+                  </span>
+                </Card>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        <div className="min-w-0 space-y-4">
+          {/* Настроение дня: реакция на количество пар и отметок за сегодня */}
+          <DayMood todayAll={dashboardData.todayAll} marksToday={gradeDayIndex.get(todayISO)} />
+
+          {/* Расписание одного дня с переходом вчера / завтра */}
+          <Card variant="hover" className="min-w-0 overflow-hidden">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 mb-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => toggleDay(-1)}
+                  className="btn-ghost shrink-0 rounded-xl p-2"
+                  aria-label="Предыдущий день"
+                  title="Предыдущий день"
+                >
+                  <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                  </svg>
+                </button>
+                <div className="min-w-0">
+                  <CardTitle className="flex flex-wrap items-center gap-2">
+                    <span className="truncate">{relativeLabel ?? 'Расписание'}</span>
+                    {selectedDay?.source === 'kkepik' && (
+                      <Badge variant="primary" className="shrink-0 text-[10px]">
+                        <span className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                        от kkepik
+                      </Badge>
+                    )}
+                  </CardTitle>
+                  <p className="mt-0.5 text-sm capitalize text-dark-textMuted">{selectedDateLabel}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => toggleDay(1)}
+                  className="btn-ghost shrink-0 rounded-xl p-2"
+                  aria-label="Следующий день"
+                  title="Следующий день"
+                >
+                  <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void loadWeek(weekStartOfISO(selectedISO))}
+                  aria-label="Обновить расписание"
+                  title="Обновить расписание"
+                  loading={scheduleLoading}
+                >
+                  <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                </Button>
+                {selectedISO !== todayISO && (
+                  <Button variant="secondary" size="sm" onClick={() => setSelectedISO(todayISO)}>
+                    Сегодня
+                  </Button>
+                )}
+                {selectedDay?.isShort && <Badge variant="warning">Короткий день</Badge>}
+              </div>
+            </CardHeader>
+
+            <CardContent>
+              {scheduleLoading ? (
+                <p className="py-8 text-center text-dark-textMuted">Загрузка расписания…</p>
+              ) : scheduleError ? (
+                <div className="py-8 text-center">
+                  <p className="text-dark-textMuted">{scheduleError}</p>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="mt-3"
+                    onClick={() => void loadWeek(weekStartOfISO(selectedISO))}
+                  >
+                    Повторить
+                  </Button>
+                </div>
+              ) : selectedDay?.isHoliday ? (
+                <p className="py-8 text-center text-dark-textMuted">🎉 Выходной день</p>
+              ) : selectedLessons.length > 0 ? (
+                <div className="space-y-2 lg:max-h-[60vh] lg:overflow-y-auto lg:pr-1">
+                  {selectedLessons.map((lesson, i) => {
+                    const past = selectedISO === todayISO && lesson.endTime < nowTime;
+                    return (
+                      <div
+                        key={`${lesson.startTime}-${i}`}
+                        className={`min-w-0 rounded-xl border border-dark-border bg-dark-bg p-3 transition-opacity ${
+                          past ? 'opacity-60' : ''
+                        }`}
+                      >
+                        <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                          <Badge variant="primary">
+                            {_formatTime(lesson.startTime)} - {_formatTime(lesson.endTime)}
+                          </Badge>
+                          <span className="text-xs text-dark-textMuted">пара {i + 1}</span>
+                          {past && <span className="text-xs text-dark-textMuted">прошла</span>}
+                        </div>
+                        <p className="break-words font-medium text-dark-text">{lesson.name}</p>
+                        {lesson.classroom && lesson.classroom.name && (
+                          <RoomButton
+                            roomName={lesson.classroom.name}
+                            lessonName={lesson.name}
+                            teacherName={teacherShort(lesson.teacher)}
+                            className="mt-1 block break-words text-left text-sm text-primary-400 hover:text-primary-300 hover:underline disabled:opacity-60"
+                          />
+                        )}
+                        {lesson.teacher && (
+                          <p className="break-words text-sm text-dark-textMuted">{teacherShort(lesson.teacher)}</p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="py-8 text-center text-dark-textMuted">Пар нет — отдыхайте</p>
+              )}
+            </CardContent>
+
+            <CardFooter>
+              <Link to="/schedule" className="w-full">
+                <Button variant="ghost" className="w-full">Открыть расписание</Button>
+              </Link>
+            </CardFooter>
+          </Card>
         </div>
-      </section>
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card variant="hover">
