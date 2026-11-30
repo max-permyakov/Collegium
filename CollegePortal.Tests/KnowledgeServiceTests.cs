@@ -57,9 +57,13 @@ public class KnowledgeServiceTests : IDisposable
     [InlineData("ССА 22", "ССА")]
     [InlineData("кск-23/1", "КСК")]
     [InlineData(" КСК ", "КСК")]
+    [InlineData("128-Д9-2ИСП", "ИСП")]
+    [InlineData("РУПО-11", "РУПО")]
+    [InlineData("122", null)]
+    [InlineData("128", null)]
     [InlineData("", null)]
     [InlineData(null, null)]
-    public void GroupKeyFromName_TakesSpecialtyPrefix(string? name, string? expected)
+    public void GroupKeyFromName_FindsDepartmentCode(string? name, string? expected)
     {
         KnowledgeService.GroupKeyFromName(name).Should().Be(expected);
     }
@@ -67,6 +71,8 @@ public class KnowledgeServiceTests : IDisposable
     [Theory]
     [InlineData("исп", "ИСП")]
     [InlineData(" кск ", "КСК")]
+    [InlineData("рупо", "РУПО")]
+    [InlineData("122", null)]
     [InlineData("", null)]
     [InlineData("../x", null)]
     [InlineData("A", null)]
@@ -76,13 +82,13 @@ public class KnowledgeServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetOverview_IncludesBaselineGroupTabsAndQuota()
+    public async Task GetOverview_IncludesDepartmentTabsAndQuota()
     {
         var userId = await SeedUserAsync();
 
         var overview = await _service.GetOverviewAsync(userId);
 
-        overview.Groups.Select(g => g.Key).Should().Contain(new[] { "ИСП", "ССА", "КСК" });
+        overview.Groups.Select(g => g.Key).Should().Equal(KnowledgeService.DepartmentKeys);
         overview.Quota.LimitBytes.Should().Be(KnowledgeService.DailyLimitBytes);
         overview.Quota.UsedBytes.Should().Be(0);
         overview.Quota.RemainingBytes.Should().Be(KnowledgeService.DailyLimitBytes);
@@ -102,7 +108,8 @@ public class KnowledgeServiceTests : IDisposable
             "../../lab1.docx",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             payload.Length,
-            content);
+            content,
+            "  Лабораторная   работа №1  ");
 
         result.Success.Should().BeTrue();
         result.Error.Should().BeNull();
@@ -110,11 +117,36 @@ public class KnowledgeServiceTests : IDisposable
         result.File!.FileName.Should().Be("lab1.docx");
         result.File.GroupKey.Should().Be("ИСП");
         result.File.Category.Should().Be(KnowledgeFileCategory.Practical);
+        result.File.Description.Should().Be("Лабораторная работа №1");
         result.Quota!.UsedBytes.Should().Be(payload.Length);
 
         var stored = await _db.KnowledgeFiles.AsNoTracking().SingleAsync();
         stored.StorageKey.Should().NotBeNullOrWhiteSpace();
+        stored.Description.Should().Be("Лабораторная работа №1");
         File.Exists(_fileStore.GetPath(stored.StorageKey)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task GetFilesAsync_FindsFilesByDescription()
+    {
+        var userId = await SeedUserAsync();
+        var payload = Encoding.UTF8.GetBytes("report");
+
+        await _service.SaveAsync(
+            userId,
+            "ИСП",
+            KnowledgeFileCategory.Report,
+            "report.docx",
+            "application/octet-stream",
+            payload.Length,
+            new MemoryStream(payload),
+            "Отчёт по практике на предприятии");
+
+        var result = await _service.GetFilesAsync(
+            userId, isAdmin: false, "ИСП", null, "практике", page: 1, pageSize: 10);
+
+        result.Total.Should().Be(1);
+        result.Items.Single().FileName.Should().Be("report.docx");
     }
 
     [Fact]

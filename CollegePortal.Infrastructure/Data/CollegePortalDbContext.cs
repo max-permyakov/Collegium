@@ -441,6 +441,7 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
             entity.Property(e => e.GroupKey).HasMaxLength(20);
             entity.Property(e => e.Category).HasConversion<int>();
             entity.Property(e => e.FileName).HasMaxLength(200);
+            entity.Property(e => e.Description).HasMaxLength(500);
             entity.Property(e => e.ContentType).HasMaxLength(120);
             entity.Property(e => e.StorageKey).HasMaxLength(300);
             // Listing one tab sorted by date, and the per-user daily quota.

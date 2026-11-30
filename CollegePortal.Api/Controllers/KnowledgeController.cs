@@ -87,6 +87,7 @@ public class KnowledgeController : ControllerBase
         [FromQuery] string? group,
         [FromQuery] string? category,
         [FromQuery] string? fileName,
+        [FromQuery] string? description,
         CancellationToken ct)
     {
         var userId = GetCurrentUserId();
@@ -113,6 +114,7 @@ public class KnowledgeController : ControllerBase
             Request.ContentType,
             Request.ContentLength,
             Request.Body,
+            description,
             ct);
 
         return result.Success ? Ok(result) : BadRequest(new { message = result.Error, quota = result.Quota });

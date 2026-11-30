@@ -32,6 +32,7 @@ public record KnowledgeFileDto(
     string GroupKey,
     KnowledgeFileCategory Category,
     string FileName,
+    string? Description,
     string ContentType,
     long SizeBytes,
     Guid UploaderId,

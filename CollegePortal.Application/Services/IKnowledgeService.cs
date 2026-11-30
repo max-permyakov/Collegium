@@ -34,6 +34,7 @@ public interface IKnowledgeService
         string? contentType,
         long? declaredLength,
         Stream content,
+        string? description = null,
         CancellationToken ct = default);
 
     /// <summary>Physical location and metadata of a downloadable file.</summary>

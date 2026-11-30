@@ -11,9 +11,9 @@ using Microsoft.Extensions.Logging;
 namespace CollegePortal.Infrastructure.Services;
 
 /// <summary>
-/// Per-group knowledge base. Group tabs are the specialty prefixes of the real
-/// study groups (ИСП-21 → ИСП) plus the three baseline specialties, so a tab
-/// exists even before the first file is uploaded.
+/// Shared per-department knowledge base. Tabs are the college's departments
+/// (КСК, РУПО, ИСП, …), fixed on the server so stray group names never create
+/// tabs like "122" or "128".
 /// </summary>
 public class KnowledgeService : IKnowledgeService
 {
@@ -23,16 +23,27 @@ public class KnowledgeService : IKnowledgeService
     /// <summary>Kestrel/endpoint cap and the practical maximum for one file.</summary>
     public const long MaxFileBytes = 512L * 1024 * 1024;
 
+    /// <summary>Department tabs, in the order they should be shown.</summary>
+    public static readonly string[] DepartmentKeys =
+    {
+        "КСК", "РУПО", "ИСП", "ИНС", "ССА", "РЭС", "БТС", "ИНБ"
+    };
+
+    private static readonly HashSet<string> DepartmentKeySet =
+        new(DepartmentKeys, StringComparer.OrdinalIgnoreCase);
+
+    // Matches a department code inside a group name ("128-Д9-2ИСП", "ИСП-21").
+    // Letters are the only boundary, so codes glued to digits still match while
+    // unrelated words that merely start with the same letters do not.
+    private static readonly Regex DepartmentKeyPattern = new(
+        $@"(?<![А-ЯЁA-Z])(?:{string.Join("|", DepartmentKeys.Select(Regex.Escape))})(?![А-ЯЁA-Z])",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
     private const int MaxFileNameLength = 200;
+    private const int MaxDescriptionLength = 500;
     private const int MaxContentTypeLength = 120;
     private const int DefaultPageSize = 30;
     private const int MaxPageSize = 100;
-
-    private static readonly string[] BaselineGroupKeys = { "ИСП", "ССА", "КСК" };
-
-    private static readonly Regex GroupKeyPattern = new(
-        @"^[А-ЯЁA-Z0-9]{2,10}$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     // Serialises quota check + write + insert for one uploader, so two parallel
     // uploads cannot both slip under the daily limit. Single-instance process.
@@ -54,7 +65,7 @@ public class KnowledgeService : IKnowledgeService
 
     public async Task<KnowledgeOverviewDto> GetOverviewAsync(Guid userId, CancellationToken ct = default)
     {
-        var keys = await GetGroupKeysAsync(ct);
+        var keys = DepartmentKeys;
 
         var stats = await _dbContext.KnowledgeFiles
             .AsNoTracking()
@@ -100,7 +111,9 @@ public class KnowledgeService : IKnowledgeService
         if (!string.IsNullOrWhiteSpace(search))
         {
             var needle = search.Trim().ToLower();
-            query = query.Where(f => f.FileName.ToLower().Contains(needle));
+            query = query.Where(f =>
+                f.FileName.ToLower().Contains(needle) ||
+                (f.Description != null && f.Description.ToLower().Contains(needle)));
         }
 
         var total = await query.CountAsync(ct);
@@ -115,6 +128,7 @@ public class KnowledgeService : IKnowledgeService
                 f.GroupKey,
                 f.Category,
                 f.FileName,
+                f.Description,
                 f.ContentType,
                 f.SizeBytes,
                 f.UploaderId,
@@ -135,6 +149,7 @@ public class KnowledgeService : IKnowledgeService
         string? contentType,
         long? declaredLength,
         Stream content,
+        string? description = null,
         CancellationToken ct = default)
     {
         var quotaNow = await GetQuotaAsync(userId, ct);
@@ -158,6 +173,7 @@ public class KnowledgeService : IKnowledgeService
             return new KnowledgeUploadResultDto(false, "Файл пустой", null, quotaNow);
 
         var safeContentType = NormalizeContentType(contentType);
+        var safeDescription = NormalizeDescription(description);
 
         var gate = UploadLocks.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct);
@@ -211,6 +227,7 @@ public class KnowledgeService : IKnowledgeService
                 GroupKey = normalizedGroup,
                 Category = category ?? KnowledgeFileCategory.Other,
                 FileName = safeName,
+                Description = safeDescription,
                 ContentType = safeContentType,
                 SizeBytes = stored.SizeBytes,
                 StorageKey = stored.StorageKey,
@@ -245,6 +262,7 @@ public class KnowledgeService : IKnowledgeService
                 entity.GroupKey,
                 entity.Category,
                 entity.FileName,
+                entity.Description,
                 entity.ContentType,
                 entity.SizeBytes,
                 entity.UploaderId,
@@ -306,41 +324,6 @@ public class KnowledgeService : IKnowledgeService
 
     // ── helpers ──────────────────────────────────────────────────────────
 
-    private async Task<List<string>> GetGroupKeysAsync(CancellationToken ct)
-    {
-        var keys = new List<string>(BaselineGroupKeys);
-        var seen = new HashSet<string>(BaselineGroupKeys, StringComparer.OrdinalIgnoreCase);
-
-        var studyGroupNames = await _dbContext.StudyGroups
-            .AsNoTracking()
-            .Select(g => g.Name)
-            .ToListAsync(ct);
-
-        var discovered = new List<string>();
-        foreach (var name in studyGroupNames)
-        {
-            var key = GroupKeyFromName(name);
-            if (key is not null && seen.Add(key))
-                discovered.Add(key);
-        }
-
-        var uploadedKeys = await _dbContext.KnowledgeFiles
-            .AsNoTracking()
-            .Select(f => f.GroupKey)
-            .Distinct()
-            .ToListAsync(ct);
-
-        foreach (var key in uploadedKeys)
-        {
-            var normalized = NormalizeGroupKey(key);
-            if (normalized is not null && seen.Add(normalized))
-                discovered.Add(normalized);
-        }
-
-        keys.AddRange(discovered.OrderBy(k => k, StringComparer.CurrentCultureIgnoreCase));
-        return keys;
-    }
-
     private async Task<KnowledgeQuotaDto> GetQuotaAsync(Guid userId, CancellationToken ct)
     {
         var (dayStartUtc, nextResetUtc) = GetMoscowDayBounds();
@@ -377,28 +360,28 @@ public class KnowledgeService : IKnowledgeService
         return (start, next);
     }
 
-    /// <summary>"ИСП-21" → "ИСП". Returns null when the name has no usable prefix.</summary>
+    /// <summary>
+    /// Finds the department code anywhere in a group name: "ИСП-21",
+    /// "128-Д9-2ИСП" and "кск 23/1" → "ИСП", "ИСП", "КСК". Numeric-only names
+    /// return null instead of becoming a bogus tab.
+    /// </summary>
     public static string? GroupKeyFromName(string? groupName)
     {
         if (string.IsNullOrWhiteSpace(groupName))
             return null;
 
-        var first = groupName
-            .Trim()
-            .Split(new[] { '-', ' ', '/', '\\', '.', ',', '(', ')', '№' }, StringSplitOptions.RemoveEmptyEntries)
-            .FirstOrDefault();
-
-        return NormalizeGroupKey(first);
+        var match = DepartmentKeyPattern.Match(groupName.Trim());
+        return match.Success ? match.Value.ToUpperInvariant() : null;
     }
 
-    /// <summary>Uppercases and validates a client-supplied group key.</summary>
+    /// <summary>Uppercases and validates a client-supplied department key.</summary>
     public static string? NormalizeGroupKey(string? groupKey)
     {
         if (string.IsNullOrWhiteSpace(groupKey))
             return null;
 
         var key = groupKey.Trim().ToUpperInvariant();
-        return GroupKeyPattern.IsMatch(key) ? key : null;
+        return DepartmentKeySet.Contains(key) ? key : null;
     }
 
     private static string? NormalizeFileName(string? fileName)
@@ -415,6 +398,19 @@ public class KnowledgeService : IKnowledgeService
             return null;
 
         return name;
+    }
+
+    private static string? NormalizeDescription(string? description)
+    {
+        if (string.IsNullOrWhiteSpace(description))
+            return null;
+
+        // Collapse line breaks/extra spaces so a pasted description stays a
+        // single tidy line in the list.
+        var value = Regex.Replace(description.Trim(), @"\s+", " ");
+        return value.Length > MaxDescriptionLength
+            ? value[..MaxDescriptionLength]
+            : value;
     }
 
     private static string NormalizeContentType(string? contentType)

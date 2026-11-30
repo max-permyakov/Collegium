@@ -11,12 +11,16 @@ public class KnowledgeFile
 {
     public Guid Id { get; set; }
 
-    /// <summary>Group tab the file belongs to, e.g. "ИСП", "ССА", "КСК".</summary>
+    /// <summary>Department tab the file belongs to, e.g. "ИСП", "ССА", "КСК".</summary>
     public string GroupKey { get; set; } = string.Empty;
 
     public KnowledgeFileCategory Category { get; set; }
 
     public string FileName { get; set; } = string.Empty;
+
+    /// <summary>Optional note from the uploader: what the file covers.</summary>
+    public string? Description { get; set; }
+
     public string ContentType { get; set; } = string.Empty;
     public long SizeBytes { get; set; }
 
