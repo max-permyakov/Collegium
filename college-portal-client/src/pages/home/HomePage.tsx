@@ -11,6 +11,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Avatar } from '../../components/ui/Avatar';
 import { RoomButton } from '../../components/college/RoomButton';
 import { NewsViewerModal } from '../../components/news/NewsViewerModal';
+import { ProfileSettingsModal } from '../../components/profile/ProfileSettingsModal';
 import { GradeCalendar } from '../../components/grades/GradeCalendar';
 import { buildDayIndex } from '../../utils/gradeCalendar';
 import {
@@ -71,8 +72,21 @@ const teacherShort = (teacher: Lesson['teacher']) => {
 
 const _formatTime = (time: string) => time.slice(0, 5);
 
-/** Быстрые переходы из главной в основные разделы портала. */
-const MENU_TILES = [
+interface MenuTile {
+  title: string;
+  hint: string;
+  icon: string;
+  tone: string;
+  /** Route for navigation tiles. */
+  to?: string;
+  /** Opens the profile settings modal instead of navigating. */
+  action?: 'settings';
+  /** Only shown to full admins or users with granted rights. */
+  adminOnly?: boolean;
+}
+
+/** Быстрые переходы из главной во все разделы бокового меню. */
+const MENU_TILES: MenuTile[] = [
   {
     to: '/schedule',
     title: 'Расписание',
@@ -88,11 +102,18 @@ const MENU_TILES = [
     tone: 'from-emerald-500/20 to-teal-500/5',
   },
   {
-    to: '/chats',
-    title: 'Чаты',
-    hint: 'Сообщения и кружки',
-    icon: '💬',
-    tone: 'from-violet-500/20 to-fuchsia-500/5',
+    to: '/assignments',
+    title: 'Задания',
+    hint: 'Домашние работы',
+    icon: '📋',
+    tone: 'from-teal-500/20 to-emerald-500/5',
+  },
+  {
+    to: '/news',
+    title: 'Новости',
+    hint: 'Объявления колледжа',
+    icon: '📰',
+    tone: 'from-blue-500/20 to-indigo-500/5',
   },
   {
     to: '/knowledge',
@@ -100,6 +121,34 @@ const MENU_TILES = [
     hint: 'Работы и отчёты',
     icon: '📚',
     tone: 'from-amber-500/20 to-orange-500/5',
+  },
+  {
+    to: '/chats',
+    title: 'Чаты',
+    hint: 'Сообщения и кружки',
+    icon: '💬',
+    tone: 'from-violet-500/20 to-fuchsia-500/5',
+  },
+  {
+    to: '/college-info',
+    title: 'Колледж',
+    hint: 'Информация и контакты',
+    icon: '🏛️',
+    tone: 'from-slate-500/20 to-gray-500/5',
+  },
+  {
+    to: '/college-info/map',
+    title: 'Карта',
+    hint: 'Корпуса и аудитории',
+    icon: '🗺️',
+    tone: 'from-lime-500/20 to-green-500/5',
+  },
+  {
+    to: '/profile',
+    title: 'Профиль',
+    hint: 'Личная страница',
+    icon: '👤',
+    tone: 'from-cyan-500/20 to-sky-500/5',
   },
   {
     to: '/profile?tab=referrals',
@@ -115,15 +164,31 @@ const MENU_TILES = [
     icon: '🎮',
     tone: 'from-indigo-500/20 to-blue-500/5',
   },
-] as const;
+  {
+    to: '/admin',
+    title: 'Админка',
+    hint: 'Управление порталом',
+    icon: '🛠️',
+    tone: 'from-red-500/20 to-rose-500/5',
+    adminOnly: true,
+  },
+  {
+    action: 'settings',
+    title: 'Настройки',
+    hint: 'Приложение и уведомления',
+    icon: '⚙️',
+    tone: 'from-purple-500/20 to-violet-500/5',
+  },
+];
 
 export function HomePage() {
-  const { user } = useAuth();
+  const { user, hasAnyPermission } = useAuth();
   const cacheKey = `home:dashboard:${user?.id ?? 'guest'}`;
   const cachedDashboard = pageCache.get<DashboardData>(cacheKey);
   const [dashboardData, setDashboardData] = useState<DashboardData>(cachedDashboard ?? {});
   const [isLoading, setIsLoading] = useState(!cachedDashboard);
   const [viewNews, setViewNews] = useState<AnnouncementListItem | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const todayISO = moscowDateISO();
   const [selectedISO, setSelectedISO] = useState(todayISO);
@@ -286,28 +351,49 @@ export function HomePage() {
             <span className="hidden text-xs text-dark-textMuted sm:inline">Всё важное — в один клик</span>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-2">
-            {MENU_TILES.map(tile => (
-              <Link key={tile.to} to={tile.to} className="group min-w-0">
-                <Card
-                  variant="hover"
-                  padding="sm"
-                  className="flex h-full items-center gap-3 bg-gradient-to-br transition-colors"
-                >
-                  <span
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-lg ${tile.tone}`}
-                    aria-hidden="true"
+            {MENU_TILES
+              .filter(tile => !tile.adminOnly || user?.role === 'Admin' || hasAnyPermission)
+              .map(tile => {
+                const card = (
+                  <Card
+                    variant="hover"
+                    padding="sm"
+                    className={`flex h-full min-h-[88px] items-center gap-3 border-2 border-dark-border/80 bg-gradient-to-br transition-colors group-hover:border-primary-500/60 ${tile.tone}`}
                   >
-                    {tile.icon}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium text-dark-text transition-colors group-hover:text-primary-400">
-                      {tile.title}
+                    <span
+                      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-dark-bg/60 text-2xl"
+                      aria-hidden="true"
+                    >
+                      {tile.icon}
                     </span>
-                    <span className="block truncate text-xs text-dark-textMuted">{tile.hint}</span>
-                  </span>
-                </Card>
-              </Link>
-            ))}
+                    <span className="min-w-0">
+                      <span className="block truncate text-base font-semibold text-dark-text transition-colors group-hover:text-primary-400">
+                        {tile.title}
+                      </span>
+                      <span className="block truncate text-xs text-dark-textMuted">{tile.hint}</span>
+                    </span>
+                  </Card>
+                );
+
+                if (tile.action === 'settings') {
+                  return (
+                    <button
+                      key={tile.title}
+                      type="button"
+                      onClick={() => setSettingsOpen(true)}
+                      className="group min-w-0 text-left"
+                    >
+                      {card}
+                    </button>
+                  );
+                }
+
+                return (
+                  <Link key={tile.title} to={tile.to ?? '/'} className="group min-w-0">
+                    {card}
+                  </Link>
+                );
+              })}
           </div>
         </section>
 
@@ -534,6 +620,7 @@ export function HomePage() {
       </Card>
 
       <NewsViewerModal announcement={viewNews} onClose={() => setViewNews(null)} />
+      {settingsOpen && <ProfileSettingsModal onClose={() => setSettingsOpen(false)} />}
     </div>
   );
 }

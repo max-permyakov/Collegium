@@ -18,8 +18,28 @@ public interface IKnowledgeService
         string? groupKey,
         KnowledgeFileCategory? category,
         string? search,
+        Guid? folderId,
         int page,
         int pageSize,
+        CancellationToken ct = default);
+
+    Task<KnowledgeFoldersResponseDto> GetFoldersAsync(
+        Guid userId,
+        bool isAdmin,
+        string? groupKey,
+        CancellationToken ct = default);
+
+    Task<KnowledgeFolderResultDto> CreateFolderAsync(
+        Guid userId,
+        string? groupKey,
+        string? name,
+        string? description,
+        CancellationToken ct = default);
+
+    Task<KnowledgeDeleteResultDto> DeleteFolderAsync(
+        Guid userId,
+        bool isAdmin,
+        Guid folderId,
         CancellationToken ct = default);
 
     /// <summary>
@@ -35,6 +55,7 @@ public interface IKnowledgeService
         long? declaredLength,
         Stream content,
         string? description = null,
+        Guid? folderId = null,
         CancellationToken ct = default);
 
     /// <summary>Physical location and metadata of a downloadable file.</summary>

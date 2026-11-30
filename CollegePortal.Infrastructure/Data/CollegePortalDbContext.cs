@@ -46,6 +46,7 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
     public DbSet<Word404Round> Word404Rounds => Set<Word404Round>();
     public DbSet<Word404Guess> Word404Guesses => Set<Word404Guess>();
     public DbSet<KnowledgeFile> KnowledgeFiles => Set<KnowledgeFile>();
+    public DbSet<KnowledgeFolder> KnowledgeFolders => Set<KnowledgeFolder>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -450,6 +451,25 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
             entity.HasOne(e => e.Uploader)
                 .WithMany()
                 .HasForeignKey(e => e.UploaderId)
+                .OnDelete(DeleteBehavior.Restrict);
+            // Deleting a folder keeps its files: they fall back to the tab root.
+            entity.HasOne(e => e.Folder)
+                .WithMany(f => f.Files)
+                .HasForeignKey(e => e.FolderId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasIndex(e => e.FolderId);
+        });
+
+        builder.Entity<KnowledgeFolder>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.GroupKey).HasMaxLength(20);
+            entity.Property(e => e.Name).HasMaxLength(80);
+            entity.Property(e => e.Description).HasMaxLength(500);
+            entity.HasIndex(e => new { e.GroupKey, e.Name }).IsUnique();
+            entity.HasOne(e => e.Creator)
+                .WithMany()
+                .HasForeignKey(e => e.CreatorId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 

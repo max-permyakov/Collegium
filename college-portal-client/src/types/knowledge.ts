@@ -27,6 +27,8 @@ export interface KnowledgeFileDto {
   category: KnowledgeFileCategory;
   fileName: string;
   description?: string | null;
+  folderId?: string | null;
+  folderName?: string | null;
   contentType: string;
   sizeBytes: number;
   uploaderId: string;
@@ -48,4 +50,28 @@ export interface KnowledgeUploadResultDto {
   error?: string | null;
   file?: KnowledgeFileDto | null;
   quota: KnowledgeQuotaDto;
+}
+
+/** Папка внутри вкладки отделения. */
+export interface KnowledgeFolderDto {
+  id: string;
+  groupKey: string;
+  name: string;
+  description?: string | null;
+  creatorId: string;
+  creatorName: string;
+  createdAt: string;
+  fileCount: number;
+  totalBytes: number;
+  canDelete: boolean;
+}
+
+export interface KnowledgeFoldersResponseDto {
+  items: KnowledgeFolderDto[];
+}
+
+export interface KnowledgeFolderResultDto {
+  success: boolean;
+  error?: string | null;
+  folder?: KnowledgeFolderDto | null;
 }

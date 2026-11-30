@@ -318,7 +318,7 @@ import type { Word404Length, Word404LengthFilter, Word404Status, Word404LetterMa
 import type { ChatDto, ChatKind, ChatListItemDto, ChatMessageDto, ChatMessageKind, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatUserDto, ChatPresenceDto, ChatMessageHitDto, ChatAttachmentKind } from './chats';
 import type { ReferralInviteDto, ReferralSummaryDto, ShopItemDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, ChatBackgroundDto, SetChatBackgroundRequest, ChatBackgroundResultDto, AppAppearanceDto, SetAppAppearanceRequest, AppAppearanceResultDto } from './referrals';
 import type { AdminReferralDashboardDto, AdminReferralDailyPointDto, AdminTopInviterDto, AdminShopStatDto, AdminRecentInviteDto, AdminRecentPurchaseDto, AdminCoinTransactionDto, AdminGrantCoinsResultDto } from './referral-admin';
-import type { KnowledgeFileCategory, KnowledgeGroupDto, KnowledgeQuotaDto, KnowledgeOverviewDto, KnowledgeFileDto, KnowledgeFilesResponseDto, KnowledgeUploadResultDto } from './knowledge';
+import type { KnowledgeFileCategory, KnowledgeGroupDto, KnowledgeQuotaDto, KnowledgeOverviewDto, KnowledgeFileDto, KnowledgeFilesResponseDto, KnowledgeUploadResultDto, KnowledgeFolderDto, KnowledgeFoldersResponseDto, KnowledgeFolderResultDto } from './knowledge';
 
 export type { AdminUserDto, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, StatisticsGroupDto, StatisticsLoginsDto, StatisticsTopStudentDto, StatisticsContentDto, StatisticsDailyPoint, HeadmanRole, Permission, AdminPermissionsDto, AuthMethod, DiaryCredentialsDto };
 export { ALL_PERMISSIONS, PERMISSION_LABELS } from './admin';
@@ -330,7 +330,7 @@ export type { Word404Length, Word404LengthFilter, Word404Status, Word404LetterMa
 export type { ChatDto, ChatKind, ChatListItemDto, ChatMessageDto, ChatMessageKind, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatUserDto, ChatPresenceDto, ChatMessageHitDto, ChatAttachmentKind };
 export type { ReferralInviteDto, ReferralSummaryDto, ShopItemDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, ChatBackgroundDto, SetChatBackgroundRequest, ChatBackgroundResultDto, AppAppearanceDto, SetAppAppearanceRequest, AppAppearanceResultDto };
 export type { AdminReferralDashboardDto, AdminReferralDailyPointDto, AdminTopInviterDto, AdminShopStatDto, AdminRecentInviteDto, AdminRecentPurchaseDto, AdminCoinTransactionDto, AdminGrantCoinsResultDto };
-export type { KnowledgeFileCategory, KnowledgeGroupDto, KnowledgeQuotaDto, KnowledgeOverviewDto, KnowledgeFileDto, KnowledgeFilesResponseDto, KnowledgeUploadResultDto };
+export type { KnowledgeFileCategory, KnowledgeGroupDto, KnowledgeQuotaDto, KnowledgeOverviewDto, KnowledgeFileDto, KnowledgeFilesResponseDto, KnowledgeUploadResultDto, KnowledgeFolderDto, KnowledgeFoldersResponseDto, KnowledgeFolderResultDto };
 
 export type AppNotificationType = 'System' | 'News' | 'Assignment' | 'ClubMessage' | 'Comment' | 'ChatMessage' | 'Referral';
 

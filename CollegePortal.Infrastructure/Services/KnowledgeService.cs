@@ -29,8 +29,15 @@ public class KnowledgeService : IKnowledgeService
         "КСК", "РУПО", "ИСП", "ИНС", "ССА", "РЭС", "БТС", "ИНБ"
     };
 
-    private static readonly HashSet<string> DepartmentKeySet =
-        new(DepartmentKeys, StringComparer.OrdinalIgnoreCase);
+    /// <summary>Shared tab for files that belong to no single department.</summary>
+    public const string GeneralGroupKey = "ОБЩЕЕ";
+
+    /// <summary>All visible tabs: departments plus the shared "ОБЩЕЕ" tab.</summary>
+    public static readonly string[] GroupKeys =
+        DepartmentKeys.Append(GeneralGroupKey).ToArray();
+
+    private static readonly HashSet<string> GroupKeySet =
+        new(GroupKeys, StringComparer.OrdinalIgnoreCase);
 
     // Matches a department code inside a group name ("128-Д9-2ИСП", "ИСП-21").
     // Letters are the only boundary, so codes glued to digits still match while
@@ -40,6 +47,7 @@ public class KnowledgeService : IKnowledgeService
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     private const int MaxFileNameLength = 200;
+    private const int MaxFolderNameLength = 80;
     private const int MaxDescriptionLength = 500;
     private const int MaxContentTypeLength = 120;
     private const int DefaultPageSize = 30;
@@ -65,7 +73,7 @@ public class KnowledgeService : IKnowledgeService
 
     public async Task<KnowledgeOverviewDto> GetOverviewAsync(Guid userId, CancellationToken ct = default)
     {
-        var keys = DepartmentKeys;
+        var keys = GroupKeys;
 
         var stats = await _dbContext.KnowledgeFiles
             .AsNoTracking()
@@ -92,6 +100,7 @@ public class KnowledgeService : IKnowledgeService
         string? groupKey,
         KnowledgeFileCategory? category,
         string? search,
+        Guid? folderId,
         int page,
         int pageSize,
         CancellationToken ct = default)
@@ -104,6 +113,9 @@ public class KnowledgeService : IKnowledgeService
 
         if (normalizedGroup is not null)
             query = query.Where(f => f.GroupKey == normalizedGroup);
+
+        if (folderId.HasValue)
+            query = query.Where(f => f.FolderId == folderId.Value);
 
         if (category.HasValue)
             query = query.Where(f => f.Category == category.Value);
@@ -129,6 +141,8 @@ public class KnowledgeService : IKnowledgeService
                 f.Category,
                 f.FileName,
                 f.Description,
+                f.FolderId,
+                f.Folder == null ? null : f.Folder.Name,
                 f.ContentType,
                 f.SizeBytes,
                 f.UploaderId,
@@ -141,6 +155,132 @@ public class KnowledgeService : IKnowledgeService
         return new KnowledgeFilesResponseDto(items.ToArray(), total, safePage, safePageSize);
     }
 
+    public async Task<KnowledgeFoldersResponseDto> GetFoldersAsync(
+        Guid userId,
+        bool isAdmin,
+        string? groupKey,
+        CancellationToken ct = default)
+    {
+        var normalizedGroup = NormalizeGroupKey(groupKey);
+
+        var query = _dbContext.KnowledgeFolders.AsNoTracking();
+        if (normalizedGroup is not null)
+            query = query.Where(f => f.GroupKey == normalizedGroup);
+
+        var items = await query
+            .OrderBy(f => f.Name)
+            .Select(f => new KnowledgeFolderDto(
+                f.Id,
+                f.GroupKey,
+                f.Name,
+                f.Description,
+                f.CreatorId,
+                f.Creator.DisplayName,
+                f.CreatedAt,
+                f.Files.Count,
+                f.Files.Sum(x => (long?)x.SizeBytes) ?? 0,
+                isAdmin || f.CreatorId == userId))
+            .ToListAsync(ct);
+
+        return new KnowledgeFoldersResponseDto(items.ToArray());
+    }
+
+    public async Task<KnowledgeFolderResultDto> CreateFolderAsync(
+        Guid userId,
+        string? groupKey,
+        string? name,
+        string? description,
+        CancellationToken ct = default)
+    {
+        var normalizedGroup = NormalizeGroupKey(groupKey);
+        if (normalizedGroup is null)
+            return new KnowledgeFolderResultDto(false, "Выберите группу для папки", null);
+
+        var safeName = NormalizeFolderName(name);
+        if (safeName is null)
+            return new KnowledgeFolderResultDto(
+                false,
+                $"Название папки обязательно и не длиннее {MaxFolderNameLength} символов",
+                null);
+
+        var duplicate = await _dbContext.KnowledgeFolders
+            .AsNoTracking()
+            .AnyAsync(
+                f => f.GroupKey == normalizedGroup && f.Name.ToLower() == safeName.ToLower(),
+                ct);
+
+        if (duplicate)
+            return new KnowledgeFolderResultDto(false, "Папка с таким названием уже есть в этом разделе", null);
+
+        var entity = new KnowledgeFolder
+        {
+            Id = Guid.NewGuid(),
+            GroupKey = normalizedGroup,
+            Name = safeName,
+            Description = NormalizeDescription(description),
+            CreatorId = userId,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        try
+        {
+            _dbContext.KnowledgeFolders.Add(entity);
+            await _dbContext.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex)
+        {
+            _logger.LogWarning(ex, "Failed to create knowledge folder for user {UserId}", userId);
+            return new KnowledgeFolderResultDto(false, "Папка с таким названием уже есть в этом разделе", null);
+        }
+
+        var creatorName = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => u.DisplayName)
+            .FirstOrDefaultAsync(ct);
+
+        return new KnowledgeFolderResultDto(
+            true,
+            null,
+            new KnowledgeFolderDto(
+                entity.Id,
+                entity.GroupKey,
+                entity.Name,
+                entity.Description,
+                entity.CreatorId,
+                creatorName ?? "Пользователь",
+                entity.CreatedAt,
+                0,
+                0,
+                true));
+    }
+
+    public async Task<KnowledgeDeleteResultDto> DeleteFolderAsync(
+        Guid userId,
+        bool isAdmin,
+        Guid folderId,
+        CancellationToken ct = default)
+    {
+        var folder = await _dbContext.KnowledgeFolders
+            .Include(f => f.Files)
+            .FirstOrDefaultAsync(f => f.Id == folderId, ct);
+
+        if (folder is null)
+            return new KnowledgeDeleteResultDto(false, "Папка не найдена");
+
+        if (!isAdmin && folder.CreatorId != userId)
+            return new KnowledgeDeleteResultDto(false, "Удалять папку может только её автор или администратор");
+
+        // Files survive: they move back to the root of the department tab.
+        foreach (var file in folder.Files)
+            file.FolderId = null;
+
+        _dbContext.KnowledgeFolders.Remove(folder);
+        await _dbContext.SaveChangesAsync(ct);
+
+        return new KnowledgeDeleteResultDto(true, null);
+    }
+
     public async Task<KnowledgeUploadResultDto> SaveAsync(
         Guid userId,
         string? groupKey,
@@ -150,6 +290,7 @@ public class KnowledgeService : IKnowledgeService
         long? declaredLength,
         Stream content,
         string? description = null,
+        Guid? folderId = null,
         CancellationToken ct = default)
     {
         var quotaNow = await GetQuotaAsync(userId, ct);
@@ -157,6 +298,17 @@ public class KnowledgeService : IKnowledgeService
         var normalizedGroup = NormalizeGroupKey(groupKey);
         if (normalizedGroup is null)
             return new KnowledgeUploadResultDto(false, "Выберите группу для файла", null, quotaNow);
+
+        KnowledgeFolder? folder = null;
+        if (folderId.HasValue)
+        {
+            folder = await _dbContext.KnowledgeFolders
+                .AsNoTracking()
+                .FirstOrDefaultAsync(f => f.Id == folderId.Value, ct);
+
+            if (folder is null || !string.Equals(folder.GroupKey, normalizedGroup, StringComparison.OrdinalIgnoreCase))
+                return new KnowledgeUploadResultDto(false, "Папка не найдена в выбранной группе", null, quotaNow);
+        }
 
         var safeName = NormalizeFileName(fileName);
         if (safeName is null)
@@ -228,6 +380,7 @@ public class KnowledgeService : IKnowledgeService
                 Category = category ?? KnowledgeFileCategory.Other,
                 FileName = safeName,
                 Description = safeDescription,
+                FolderId = folder?.Id,
                 ContentType = safeContentType,
                 SizeBytes = stored.SizeBytes,
                 StorageKey = stored.StorageKey,
@@ -263,6 +416,8 @@ public class KnowledgeService : IKnowledgeService
                 entity.Category,
                 entity.FileName,
                 entity.Description,
+                entity.FolderId,
+                folder?.Name,
                 entity.ContentType,
                 entity.SizeBytes,
                 entity.UploaderId,
@@ -374,14 +529,14 @@ public class KnowledgeService : IKnowledgeService
         return match.Success ? match.Value.ToUpperInvariant() : null;
     }
 
-    /// <summary>Uppercases and validates a client-supplied department key.</summary>
+    /// <summary>Uppercases and validates a client-supplied group key.</summary>
     public static string? NormalizeGroupKey(string? groupKey)
     {
         if (string.IsNullOrWhiteSpace(groupKey))
             return null;
 
         var key = groupKey.Trim().ToUpperInvariant();
-        return DepartmentKeySet.Contains(key) ? key : null;
+        return GroupKeySet.Contains(key) ? key : null;
     }
 
     private static string? NormalizeFileName(string? fileName)
@@ -398,6 +553,15 @@ public class KnowledgeService : IKnowledgeService
             return null;
 
         return name;
+    }
+
+    private static string? NormalizeFolderName(string? folderName)
+    {
+        if (string.IsNullOrWhiteSpace(folderName))
+            return null;
+
+        var name = Regex.Replace(folderName.Trim(), @"\s+", " ");
+        return name.Length <= MaxFolderNameLength ? name : null;
     }
 
     private static string? NormalizeDescription(string? description)

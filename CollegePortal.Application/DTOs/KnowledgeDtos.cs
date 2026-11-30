@@ -33,6 +33,8 @@ public record KnowledgeFileDto(
     KnowledgeFileCategory Category,
     string FileName,
     string? Description,
+    Guid? FolderId,
+    string? FolderName,
     string ContentType,
     long SizeBytes,
     Guid UploaderId,
@@ -59,4 +61,35 @@ public record KnowledgeUploadResultDto(
 public record KnowledgeDeleteResultDto(
     bool Success,
     string? Error
+);
+
+public record KnowledgeFoldersResponseDto(
+    KnowledgeFolderDto[] Items
+);
+
+/// <summary>One folder inside a department tab.</summary>
+public record KnowledgeFolderDto(
+    Guid Id,
+    string GroupKey,
+    string Name,
+    string? Description,
+    Guid CreatorId,
+    string CreatorName,
+    DateTime CreatedAt,
+    int FileCount,
+    long TotalBytes,
+    bool CanDelete
+);
+
+/// <summary>Folder creation payload.</summary>
+public record CreateKnowledgeFolderRequest(
+    string? GroupKey,
+    string? Name,
+    string? Description
+);
+
+public record KnowledgeFolderResultDto(
+    bool Success,
+    string? Error,
+    KnowledgeFolderDto? Folder
 );

@@ -1004,6 +1004,9 @@ namespace CollegePortal.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid?>("FolderId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("GroupKey")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1022,11 +1025,49 @@ namespace CollegePortal.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("FolderId");
+
                     b.HasIndex("GroupKey", "CreatedAt");
 
                     b.HasIndex("UploaderId", "CreatedAt");
 
                     b.ToTable("KnowledgeFiles");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.KnowledgeFolder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("GroupKey")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatorId");
+
+                    b.HasIndex("GroupKey", "Name")
+                        .IsUnique();
+
+                    b.ToTable("KnowledgeFolders");
                 });
 
             modelBuilder.Entity("CollegePortal.Domain.Entities.NewsComment", b =>
@@ -1921,13 +1962,31 @@ namespace CollegePortal.Infrastructure.Migrations
 
             modelBuilder.Entity("CollegePortal.Domain.Entities.KnowledgeFile", b =>
                 {
+                    b.HasOne("CollegePortal.Domain.Entities.KnowledgeFolder", "Folder")
+                        .WithMany("Files")
+                        .HasForeignKey("FolderId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("CollegePortal.Domain.Entities.ApplicationUser", "Uploader")
                         .WithMany()
                         .HasForeignKey("UploaderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("Folder");
+
                     b.Navigation("Uploader");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.KnowledgeFolder", b =>
+                {
+                    b.HasOne("CollegePortal.Domain.Entities.ApplicationUser", "Creator")
+                        .WithMany()
+                        .HasForeignKey("CreatorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Creator");
                 });
 
             modelBuilder.Entity("CollegePortal.Domain.Entities.NewsComment", b =>
@@ -2178,6 +2237,11 @@ namespace CollegePortal.Infrastructure.Migrations
                     b.Navigation("Members");
 
                     b.Navigation("Messages");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.KnowledgeFolder", b =>
+                {
+                    b.Navigation("Files");
                 });
 
             modelBuilder.Entity("CollegePortal.Domain.Entities.StudyGroup", b =>

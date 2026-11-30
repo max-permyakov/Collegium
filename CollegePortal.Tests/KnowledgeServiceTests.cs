@@ -88,7 +88,8 @@ public class KnowledgeServiceTests : IDisposable
 
         var overview = await _service.GetOverviewAsync(userId);
 
-        overview.Groups.Select(g => g.Key).Should().Equal(KnowledgeService.DepartmentKeys);
+        overview.Groups.Select(g => g.Key).Should().Equal(KnowledgeService.GroupKeys);
+        overview.Groups.Select(g => g.Key).Should().Contain(KnowledgeService.GeneralGroupKey);
         overview.Quota.LimitBytes.Should().Be(KnowledgeService.DailyLimitBytes);
         overview.Quota.UsedBytes.Should().Be(0);
         overview.Quota.RemainingBytes.Should().Be(KnowledgeService.DailyLimitBytes);
@@ -143,10 +144,91 @@ public class KnowledgeServiceTests : IDisposable
             "Отчёт по практике на предприятии");
 
         var result = await _service.GetFilesAsync(
-            userId, isAdmin: false, "ИСП", null, "практике", page: 1, pageSize: 10);
+            userId, isAdmin: false, "ИСП", null, "практике", folderId: null, page: 1, pageSize: 10);
 
         result.Total.Should().Be(1);
         result.Items.Single().FileName.Should().Be("report.docx");
+    }
+
+    [Fact]
+    public async Task GeneralGroupTab_ListsFilesOutsideDepartments()
+    {
+        var userId = await SeedUserAsync();
+        var payload = Encoding.UTF8.GetBytes("shared");
+
+        var upload = await _service.SaveAsync(
+            userId,
+            KnowledgeService.GeneralGroupKey,
+            KnowledgeFileCategory.Other,
+            "shared.txt",
+            "text/plain",
+            payload.Length,
+            new MemoryStream(payload));
+
+        upload.Success.Should().BeTrue();
+        upload.File!.GroupKey.Should().Be(KnowledgeService.GeneralGroupKey);
+
+        var overview = await _service.GetOverviewAsync(userId);
+        overview.Groups.Select(g => g.Key).Should().Equal(KnowledgeService.GroupKeys);
+        overview.Groups.Single(g => g.Key == KnowledgeService.GeneralGroupKey).FileCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Folders_GroupFilesAndSurviveDeletion()
+    {
+        var userId = await SeedUserAsync();
+        var payload = Encoding.UTF8.GetBytes("inside folder");
+
+        var created = await _service.CreateFolderAsync(userId, "ИСП", "  Лабораторные   работы ", "  Семестр 1 ");
+        created.Success.Should().BeTrue();
+        created.Folder!.Name.Should().Be("Лабораторные работы");
+        created.Folder.Description.Should().Be("Семестр 1");
+
+        var duplicate = await _service.CreateFolderAsync(userId, "ИСП", "лабораторные работы", null);
+        duplicate.Success.Should().BeFalse();
+
+        var folderId = created.Folder.Id;
+        var upload = await _service.SaveAsync(
+            userId, "ИСП", KnowledgeFileCategory.Practical, "lab.docx", "application/octet-stream",
+            payload.Length, new MemoryStream(payload), description: null, folderId: folderId);
+        upload.Success.Should().BeTrue();
+        upload.File!.FolderId.Should().Be(folderId);
+        upload.File.FolderName.Should().Be("Лабораторные работы");
+
+        var folders = await _service.GetFoldersAsync(userId, isAdmin: false, "ИСП");
+        folders.Items.Should().ContainSingle();
+        folders.Items[0].FileCount.Should().Be(1);
+        folders.Items[0].TotalBytes.Should().Be(payload.Length);
+        folders.Items[0].CanDelete.Should().BeTrue();
+
+        var inFolder = await _service.GetFilesAsync(
+            userId, isAdmin: false, "ИСП", null, null, folderId, page: 1, pageSize: 10);
+        inFolder.Total.Should().Be(1);
+
+        var notInFolder = await _service.GetFilesAsync(
+            userId, isAdmin: false, "ИСП", null, null, null, page: 1, pageSize: 10);
+        notInFolder.Total.Should().Be(1);
+
+        var removed = await _service.DeleteFolderAsync(userId, isAdmin: false, folderId);
+        removed.Success.Should().BeTrue();
+
+        var file = await _db.KnowledgeFiles.AsNoTracking().SingleAsync();
+        file.FolderId.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SaveAsync_RejectsFolderFromAnotherGroup()
+    {
+        var userId = await SeedUserAsync();
+        var folder = await _service.CreateFolderAsync(userId, "ИСП", "Моя папка", null);
+
+        var payload = new byte[] { 1, 2, 3 };
+        var result = await _service.SaveAsync(
+            userId, "КСК", null, "file.txt", "text/plain", payload.Length,
+            new MemoryStream(payload), description: null, folderId: folder.Folder!.Id);
+
+        result.Success.Should().BeFalse();
+        result.Error.Should().Contain("Папка");
     }
 
     [Fact]

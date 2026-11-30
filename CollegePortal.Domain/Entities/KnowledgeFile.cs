@@ -21,6 +21,10 @@ public class KnowledgeFile
     /// <summary>Optional note from the uploader: what the file covers.</summary>
     public string? Description { get; set; }
 
+    /// <summary>Optional folder inside the department tab.</summary>
+    public Guid? FolderId { get; set; }
+    public KnowledgeFolder? Folder { get; set; }
+
     public string ContentType { get; set; } = string.Empty;
     public long SizeBytes { get; set; }
 

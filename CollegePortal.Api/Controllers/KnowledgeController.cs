@@ -46,6 +46,7 @@ public class KnowledgeController : ControllerBase
         [FromQuery] string? group,
         [FromQuery] string? category,
         [FromQuery] string? search,
+        [FromQuery] Guid? folderId,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 30,
         CancellationToken ct = default)
@@ -69,11 +70,67 @@ public class KnowledgeController : ControllerBase
             group,
             parsedCategory,
             search,
+            folderId,
             page,
             pageSize,
             ct);
 
         return Ok(result);
+    }
+
+    [HttpGet("folders")]
+    public async Task<IActionResult> GetFolders(
+        [FromQuery] string? group,
+        CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+            return Unauthorized();
+
+        return Ok(await _knowledgeService.GetFoldersAsync(
+            userId.Value,
+            User.IsInRole("Admin"),
+            group,
+            ct));
+    }
+
+    [HttpPost("folders")]
+    public async Task<IActionResult> CreateFolder(
+        [FromBody] CreateKnowledgeFolderRequest request,
+        CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+            return Unauthorized();
+
+        var result = await _knowledgeService.CreateFolderAsync(
+            userId.Value,
+            request.GroupKey,
+            request.Name,
+            request.Description,
+            ct);
+
+        return result.Success
+            ? Ok(result)
+            : BadRequest(new { message = result.Error });
+    }
+
+    [HttpDelete("folders/{id:guid}")]
+    public async Task<IActionResult> DeleteFolder(Guid id, CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+            return Unauthorized();
+
+        var result = await _knowledgeService.DeleteFolderAsync(
+            userId.Value,
+            User.IsInRole("Admin"),
+            id,
+            ct);
+
+        return result.Success
+            ? Ok(new { deleted = true })
+            : BadRequest(new { message = result.Error });
     }
 
     /// <summary>
@@ -88,6 +145,7 @@ public class KnowledgeController : ControllerBase
         [FromQuery] string? category,
         [FromQuery] string? fileName,
         [FromQuery] string? description,
+        [FromQuery] Guid? folderId,
         CancellationToken ct)
     {
         var userId = GetCurrentUserId();
@@ -115,6 +173,7 @@ public class KnowledgeController : ControllerBase
             Request.ContentLength,
             Request.Body,
             description,
+            folderId,
             ct);
 
         return result.Success ? Ok(result) : BadRequest(new { message = result.Error, quota = result.Quota });

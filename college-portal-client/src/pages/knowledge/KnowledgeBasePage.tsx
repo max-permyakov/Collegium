@@ -9,9 +9,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Ca
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Avatar } from '../../components/ui/Avatar';
+import { Modal } from '../../components/ui/Modal';
 import type {
   KnowledgeFileCategory,
   KnowledgeFileDto,
+  KnowledgeFolderDto,
   KnowledgeOverviewDto,
   KnowledgeQuotaDto,
 } from '../../types';
@@ -33,6 +35,12 @@ const MAX_FILE_BYTES = 512 * 1024 * 1024;
 const MAX_DESCRIPTION_LENGTH = 500;
 const PAGE_SIZE = 24;
 const EMPTY_GROUPS: KnowledgeOverviewDto['groups'] = [];
+
+/** Human-friendly tab name: "ОБЩЕЕ" reads better as "Общее". */
+function groupLabel(key: string | null | undefined): string {
+  if (!key) return '';
+  return key === 'ОБЩЕЕ' ? 'Общее' : key;
+}
 
 /** Small colored badge that names the file's section. */
 function CategoryBadge({ category }: { category: KnowledgeFileCategory }) {
@@ -128,6 +136,12 @@ function FileRow({
           )}
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dark-textMuted">
             <CategoryBadge category={file.category} />
+            {file.folderName && (
+              <span className="inline-flex max-w-[180px] items-center gap-1 rounded-full border border-dark-border px-2 py-0.5">
+                <span aria-hidden="true">📁</span>
+                <span className="truncate" title={file.folderName}>{file.folderName}</span>
+              </span>
+            )}
             <span>{formatFileSize(file.sizeBytes)}</span>
             <span aria-hidden="true">•</span>
             <span className="inline-flex items-center gap-1">
@@ -178,6 +192,7 @@ export function KnowledgeBasePage() {
   const groups = overview?.groups ?? EMPTY_GROUPS;
 
   const [activeGroup, setActiveGroup] = useState<string | null>(null);
+  const [activeFolder, setActiveFolder] = useState<string | null>(null);
   const [category, setCategory] = useState<'all' | KnowledgeFileCategory>('all');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -188,6 +203,12 @@ export function KnowledgeBasePage() {
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [folderDialogOpen, setFolderDialogOpen] = useState(false);
+  const [folderName, setFolderName] = useState('');
+  const [folderDescription, setFolderDescription] = useState('');
+  const [folderError, setFolderError] = useState('');
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [deletingFolderId, setDeletingFolderId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // The tab is derived during render: an explicit choice wins, otherwise the
@@ -206,13 +227,21 @@ export function KnowledgeBasePage() {
     return () => window.clearTimeout(timer);
   }, [search]);
 
+  const foldersQuery = useQuery({
+    queryKey: ['knowledge', 'folders', effectiveGroup],
+    queryFn: async () => (await knowledgeApi.folders(effectiveGroup ?? undefined)).data,
+    enabled: Boolean(effectiveGroup),
+  });
+  const folders = foldersQuery.data?.items ?? [];
+
   const filesQuery = useInfiniteQuery({
-    queryKey: ['knowledge', 'files', effectiveGroup, category, debouncedSearch],
+    queryKey: ['knowledge', 'files', effectiveGroup, activeFolder, category, debouncedSearch],
     initialPageParam: 1,
     queryFn: async ({ pageParam }) =>
       (
         await knowledgeApi.files({
           group: effectiveGroup ?? undefined,
+          folderId: activeFolder ?? undefined,
           category: category === 'all' ? undefined : category,
           search: debouncedSearch || undefined,
           page: pageParam,
@@ -236,6 +265,7 @@ export function KnowledgeBasePage() {
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['knowledge', 'overview'] });
     void queryClient.invalidateQueries({ queryKey: ['knowledge', 'files'] });
+    void queryClient.invalidateQueries({ queryKey: ['knowledge', 'folders'] });
   };
 
   const handleDownload = (file: KnowledgeFileDto) => {
@@ -256,9 +286,64 @@ export function KnowledgeBasePage() {
     }
   };
 
+  const openFolderDialog = () => {
+    if (!effectiveGroup) {
+      notifyFailure(null, 'Сначала выберите раздел');
+      return;
+    }
+    setFolderName('');
+    setFolderDescription('');
+    setFolderError('');
+    setFolderDialogOpen(true);
+  };
+
+  const handleCreateFolder = async () => {
+    if (!effectiveGroup) return;
+    const name = folderName.trim();
+    if (!name) {
+      setFolderError('Введите название папки');
+      return;
+    }
+    setCreatingFolder(true);
+    setFolderError('');
+    try {
+      const { data } = await knowledgeApi.createFolder({
+        groupKey: effectiveGroup,
+        name,
+        description: folderDescription.trim() || undefined,
+      });
+      if (!data.success) {
+        setFolderError(data.error || 'Не удалось создать папку');
+        return;
+      }
+      notifySuccess(`Папка «${name}» создана`);
+      setFolderDialogOpen(false);
+      invalidate();
+    } catch (err) {
+      setFolderError(extractErrorMessage(err, 'Не удалось создать папку'));
+    } finally {
+      setCreatingFolder(false);
+    }
+  };
+
+  const handleDeleteFolder = async (folder: KnowledgeFolderDto) => {
+    if (!confirm(`Удалить папку «${folder.name}»? Файлы останутся в разделе.`)) return;
+    setDeletingFolderId(folder.id);
+    try {
+      await knowledgeApi.removeFolder(folder.id);
+      notifySuccess('Папка удалена');
+      if (activeFolder === folder.id) setActiveFolder(null);
+      invalidate();
+    } catch (err) {
+      notifyFailure(err, 'Не удалось удалить папку');
+    } finally {
+      setDeletingFolderId(null);
+    }
+  };
+
   const uploadFile = async (file: File) => {
     if (!effectiveGroup) {
-      notifyFailure(null, 'Сначала выберите группу');
+      notifyFailure(null, 'Сначала выберите раздел');
       return;
     }
     if (file.size === 0) {
@@ -287,6 +372,7 @@ export function KnowledgeBasePage() {
           category: uploadCategory,
           fileName: file.name,
           description: uploadDescription.trim() || undefined,
+          folderId: activeFolder ?? undefined,
         },
         percent => setUploadProgress(percent),
       );
@@ -320,7 +406,7 @@ export function KnowledgeBasePage() {
         <div>
           <h1 className="text-2xl font-bold text-dark-text">База знаний</h1>
           <p className="text-dark-textMuted">
-            Практические работы, отчёты и файлы по группам — делятся все студенты
+            Практические работы, отчёты и файлы по отделениям — делятся все студенты
           </p>
         </div>
         <Badge variant="info">Лимит 3 ГБ в день</Badge>
@@ -349,8 +435,8 @@ export function KnowledgeBasePage() {
         </Card>
       ) : (
         <>
-          {/* Group tabs */}
-          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Группы">
+          {/* Department tabs */}
+          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Отделения">
             {groups.map(group => {
               const isActive = group.key === effectiveGroup;
               return (
@@ -359,14 +445,17 @@ export function KnowledgeBasePage() {
                   type="button"
                   role="tab"
                   aria-selected={isActive}
-                  onClick={() => setActiveGroup(group.key)}
+                  onClick={() => {
+                    setActiveGroup(group.key);
+                    setActiveFolder(null);
+                  }}
                   className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition-all duration-200 ${
                     isActive
                       ? 'border-primary-500/40 bg-primary-500/20 text-primary-400'
                       : 'border-dark-border bg-dark-card text-dark-textMuted hover:bg-dark-border hover:text-dark-text'
                   }`}
                 >
-                  {group.key}
+                  {groupLabel(group.key)}
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
                       isActive ? 'bg-primary-500/30 text-primary-300' : 'bg-dark-border text-dark-textMuted'
@@ -381,6 +470,65 @@ export function KnowledgeBasePage() {
 
           <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
             <div className="order-2 min-w-0 space-y-4 lg:order-1">
+              {/* Папки выбранного отделения: «Все файлы» + созданные папки */}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveFolder(null)}
+                  aria-pressed={activeFolder === null}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+                    activeFolder === null
+                      ? 'border-primary-500/40 bg-primary-500/20 text-primary-400'
+                      : 'border-dark-border bg-dark-card text-dark-textMuted hover:text-dark-text'
+                  }`}
+                >
+                  <span aria-hidden="true">🗂️</span>
+                  Все файлы
+                </button>
+                {folders.map(folder => {
+                  const isActive = activeFolder === folder.id;
+                  return (
+                    <span
+                      key={folder.id}
+                      className={`inline-flex items-center gap-1 rounded-lg border pl-3 text-sm font-medium transition-colors ${
+                        isActive
+                          ? 'border-primary-500/40 bg-primary-500/20 text-primary-400'
+                          : 'border-dark-border bg-dark-card text-dark-textMuted hover:text-dark-text'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setActiveFolder(folder.id)}
+                        aria-pressed={isActive}
+                        className="inline-flex items-center gap-1.5 py-1.5"
+                        title={folder.description || folder.name}
+                      >
+                        <span aria-hidden="true">📁</span>
+                        <span className="max-w-[160px] truncate">{folder.name}</span>
+                        <span className="rounded-full bg-dark-border px-1.5 py-0.5 text-[10px] leading-none">
+                          {folder.fileCount}
+                        </span>
+                      </button>
+                      {folder.canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteFolder(folder)}
+                          disabled={deletingFolderId === folder.id}
+                          className="rounded-md px-1.5 py-1 text-dark-textMuted transition-colors hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
+                          aria-label={`Удалить папку ${folder.name}`}
+                          title="Удалить папку"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
+                <Button variant="ghost" size="sm" onClick={openFolderDialog}>
+                  + Папка
+                </Button>
+              </div>
+
               {/* Search + category filter */}
               <Card padding="sm">
                 <div className="flex flex-col gap-3">
@@ -448,7 +596,9 @@ export function KnowledgeBasePage() {
                       <p className="mt-1 text-sm text-dark-textMuted">
                         {debouncedSearch
                           ? 'Попробуйте изменить запрос или раздел.'
-                          : `Загрузите первый файл для группы ${effectiveGroup ?? ''}.`}
+                          : activeFolder
+                            ? 'В этой папке пока нет файлов — загрузите первый.'
+                            : `Загрузите первый файл в раздел ${groupLabel(effectiveGroup)}.`}
                       </p>
                     </div>
                   </CardContent>
@@ -490,7 +640,10 @@ export function KnowledgeBasePage() {
               <Card padding="sm">
                 <CardHeader>
                   <CardTitle className="text-base">
-                    Загрузка в {effectiveGroup ?? 'группу'}
+                    Загрузка в{' '}
+                    {activeFolder
+                      ? folders.find(f => f.id === activeFolder)?.name || 'раздел'
+                      : groupLabel(effectiveGroup) || 'раздел'}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -593,6 +746,62 @@ export function KnowledgeBasePage() {
             </div>
           </div>
         </>
+      )}
+
+      {folderDialogOpen && (
+        <Modal title="Новая папка" onClose={() => setFolderDialogOpen(false)}>
+          <div className="space-y-4">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-dark-text" htmlFor="knowledge-folder-name">
+                Название
+              </label>
+              <input
+                id="knowledge-folder-name"
+                className="input"
+                value={folderName}
+                onChange={e => setFolderName(e.target.value)}
+                maxLength={80}
+                placeholder="Например: Лабораторные работы"
+                autoFocus
+                disabled={creatingFolder}
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-dark-text" htmlFor="knowledge-folder-description">
+                Описание <span className="font-normal text-dark-textMuted">(необязательно)</span>
+              </label>
+              <textarea
+                id="knowledge-folder-description"
+                className="input min-h-[72px] resize-y"
+                value={folderDescription}
+                onChange={e => setFolderDescription(e.target.value)}
+                maxLength={MAX_DESCRIPTION_LENGTH}
+                placeholder="Что лежит в этой папке"
+                disabled={creatingFolder}
+              />
+              <p className="mt-1 text-right text-xs text-dark-textMuted">
+                {folderDescription.length}/{MAX_DESCRIPTION_LENGTH}
+              </p>
+            </div>
+
+            {folderError && (
+              <p className="text-sm text-red-400" role="alert">{folderError}</p>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="ghost"
+                onClick={() => setFolderDialogOpen(false)}
+                disabled={creatingFolder}
+              >
+                Отмена
+              </Button>
+              <Button onClick={() => void handleCreateFolder()} loading={creatingFolder}>
+                Создать
+              </Button>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   );
