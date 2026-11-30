@@ -1,5 +1,5 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
-import type { LoginRequest, ScheduleDay, WeekScheduleResponse, KkepikScheduleResponse, GradesResponse, PerformanceResponse, AnnouncementListItem, Announcement, CreateAnnouncementDto, UpdateAnnouncementDto, NewsCommentDto, AchievementDto, AssignmentListItem, Assignment, CreateAssignmentDto, UpdateAssignmentDto, User, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, PublicProfileDto, ClubListDto, ClubDetailDto, ClubMessageDto, CreateClubDto, UpdateClubDto, ClubSearchResultDto, CollegeCatalog, CollegeFreeAudiences, CollegeScheduleSearchResult, CollegeTeacher, CollegeMapDto, BuildingDto, DisciplineDto, MapSearchResultDto, AuditoriumDto, CreateBuildingDto, UpdateBuildingDto, CreateAuditoriumDto, UpdateAuditoriumDto, Permission, AdminPermissionsDto, GroupRating, RatingParticipation, GameLeaderboard, GameScoreSubmission, AppNotification, AppNotificationType, NotificationPreference, ChatDto, ChatListItemDto, ChatMessageDto, ChatPresenceDto, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatAttachmentKind, DiaryCredentialsDto, ReferralSummaryDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, ChatBackgroundDto, SetChatBackgroundRequest, ChatBackgroundResultDto, AppAppearanceDto, SetAppAppearanceRequest, AppAppearanceResultDto, AdminReferralDashboardDto, AdminGrantCoinsResultDto, Word404StateDto, Word404LeaderboardDto, Word404WordDto, CreateWord404WordDto, UpdateWord404WordDto, Word404AdminStatsDto } from '../types';
+import type { LoginRequest, ScheduleDay, WeekScheduleResponse, KkepikScheduleResponse, GradesResponse, PerformanceResponse, AnnouncementListItem, Announcement, CreateAnnouncementDto, UpdateAnnouncementDto, NewsCommentDto, AchievementDto, AssignmentListItem, Assignment, CreateAssignmentDto, UpdateAssignmentDto, User, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, PublicProfileDto, ClubListDto, ClubDetailDto, ClubMessageDto, CreateClubDto, UpdateClubDto, ClubSearchResultDto, CollegeCatalog, CollegeFreeAudiences, CollegeScheduleSearchResult, CollegeTeacher, CollegeMapDto, BuildingDto, DisciplineDto, MapSearchResultDto, AuditoriumDto, CreateBuildingDto, UpdateBuildingDto, CreateAuditoriumDto, UpdateAuditoriumDto, Permission, AdminPermissionsDto, GroupRating, RatingParticipation, GameLeaderboard, GameScoreSubmission, AppNotification, AppNotificationType, NotificationPreference, ChatDto, ChatListItemDto, ChatMessageDto, ChatPresenceDto, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatAttachmentKind, DiaryCredentialsDto, ReferralSummaryDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, ChatBackgroundDto, SetChatBackgroundRequest, ChatBackgroundResultDto, AppAppearanceDto, SetAppAppearanceRequest, AppAppearanceResultDto, AdminReferralDashboardDto, AdminGrantCoinsResultDto, Word404StateDto, Word404LeaderboardDto, Word404WordDto, CreateWord404WordDto, UpdateWord404WordDto, Word404AdminStatsDto, KnowledgeFileCategory, KnowledgeOverviewDto, KnowledgeFilesResponseDto, KnowledgeUploadResultDto } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5221/api';
 
@@ -434,6 +434,36 @@ export const chatsApi = {
   unreadTotal: () => api.get<{ count: number }>('/chats/unread-total'),
   fileUrl: (messageId: number, download = false) =>
     `${API_BASE_URL}/chats/files/${messageId}${download ? '?download=1' : ''}`,
+};
+
+export const knowledgeApi = {
+  overview: () => api.get<KnowledgeOverviewDto>('/knowledge/overview'),
+  files: (params: {
+    group?: string;
+    category?: KnowledgeFileCategory;
+    search?: string;
+    page?: number;
+    pageSize?: number;
+  }) => api.get<KnowledgeFilesResponseDto>('/knowledge/files', { params }),
+  upload: (
+    file: Blob,
+    params: { group: string; category: KnowledgeFileCategory; fileName: string },
+    onProgress?: (percent: number) => void,
+    signal?: AbortSignal,
+  ) =>
+    api.post<KnowledgeUploadResultDto>('/knowledge/files', file, {
+      params,
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      timeout: 0,
+      signal,
+      onUploadProgress: (event) => {
+        if (event.total && onProgress) {
+          onProgress(Math.round((event.loaded / event.total) * 100));
+        }
+      },
+    }),
+  remove: (id: string) => api.delete(`/knowledge/files/${id}`),
+  downloadUrl: (id: string) => `${API_BASE_URL}/knowledge/files/${id}/download`,
 };
 
 /**

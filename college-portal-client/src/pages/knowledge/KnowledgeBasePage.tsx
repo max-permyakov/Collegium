@@ -1,0 +1,567 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ChangeEvent, DragEvent } from 'react';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { knowledgeApi } from '../../services/api';
+import { formatFileSize } from '../../utils/file';
+import { formatMoscowDate } from '../../utils/datetime';
+import { notifyFailure, notifySuccess, extractErrorMessage } from '../../utils/notify';
+import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
+import { Button } from '../../components/ui/Button';
+import { Badge } from '../../components/ui/Badge';
+import { Avatar } from '../../components/ui/Avatar';
+import type {
+  KnowledgeFileCategory,
+  KnowledgeFileDto,
+  KnowledgeOverviewDto,
+  KnowledgeQuotaDto,
+} from '../../types';
+
+const CATEGORY_LABELS: Record<KnowledgeFileCategory, string> = {
+  Practical: 'Практическая',
+  Report: 'Отчёт',
+  Other: 'Другое',
+};
+
+const CATEGORY_FILTERS: Array<{ value: 'all' | KnowledgeFileCategory; label: string }> = [
+  { value: 'all', label: 'Все' },
+  { value: 'Practical', label: 'Практические' },
+  { value: 'Report', label: 'Отчёты' },
+  { value: 'Other', label: 'Другое' },
+];
+
+const MAX_FILE_BYTES = 512 * 1024 * 1024;
+const PAGE_SIZE = 24;
+const EMPTY_GROUPS: KnowledgeOverviewDto['groups'] = [];
+
+/** Small colored badge that names the file's section. */
+function CategoryBadge({ category }: { category: KnowledgeFileCategory }) {
+  const variant =
+    category === 'Practical' ? 'primary' : category === 'Report' ? 'info' : 'default';
+  return (
+    <Badge variant={variant} size="sm">
+      {CATEGORY_LABELS[category]}
+    </Badge>
+  );
+}
+
+/** Rough icon by extension, purely decorative. */
+function fileIcon(fileName: string): string {
+  const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
+  if (['doc', 'docx', 'rtf', 'odt'].includes(ext)) return '📝';
+  if (['xls', 'xlsx', 'csv', 'ods'].includes(ext)) return '📊';
+  if (['ppt', 'pptx', 'odp'].includes(ext)) return '📽️';
+  if (['pdf'].includes(ext)) return '📕';
+  if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) return '🗜️';
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'].includes(ext)) return '🖼️';
+  if (['mp4', 'mov', 'avi', 'mkv', 'webm'].includes(ext)) return '🎬';
+  if (['mp3', 'wav', 'ogg', 'flac', 'm4a'].includes(ext)) return '🎧';
+  if (['py', 'js', 'ts', 'tsx', 'java', 'cs', 'cpp', 'html', 'css', 'sql', 'json'].includes(ext)) return '💻';
+  return '📄';
+}
+
+function QuotaBar({ quota }: { quota: KnowledgeQuotaDto }) {
+  const usedPercent = quota.limitBytes > 0
+    ? Math.min(100, Math.round((quota.usedBytes / quota.limitBytes) * 100))
+    : 0;
+  const danger = usedPercent >= 90;
+
+  return (
+    <div className="rounded-xl border border-dark-border bg-dark-bg p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="text-dark-textMuted">Дневной лимит загрузок</span>
+        <span className={danger ? 'font-medium text-red-400' : 'font-medium text-dark-text'}>
+          {formatFileSize(quota.usedBytes)} / {formatFileSize(quota.limitBytes)}
+        </span>
+      </div>
+      <div
+        className="mt-2 h-2 w-full overflow-hidden rounded-full bg-dark-border"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={usedPercent}
+        aria-label="Использование дневного лимита загрузок"
+      >
+        <div
+          className={`h-full rounded-full transition-all duration-300 ${
+            danger ? 'bg-red-500' : 'bg-primary-500'
+          }`}
+          style={{ width: `${usedPercent}%` }}
+        />
+      </div>
+      <p className="mt-2 text-xs text-dark-textMuted">
+        Осталось {formatFileSize(quota.remainingBytes)} · обновится{' '}
+        {formatMoscowDate(quota.resetsAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+      </p>
+    </div>
+  );
+}
+
+function FileRow({
+  file,
+  onDownload,
+  onDelete,
+  deleting,
+}: {
+  file: KnowledgeFileDto;
+  onDownload: (file: KnowledgeFileDto) => void;
+  onDelete: (file: KnowledgeFileDto) => void;
+  deleting: boolean;
+}) {
+  return (
+    <li className="flex min-w-0 flex-col gap-3 rounded-xl border border-dark-border bg-dark-bg p-3 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <span className="mt-0.5 text-2xl leading-none" aria-hidden="true">
+          {fileIcon(file.fileName)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="break-words font-medium text-dark-text" title={file.fileName}>
+            {file.fileName}
+          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dark-textMuted">
+            <CategoryBadge category={file.category} />
+            <span>{formatFileSize(file.sizeBytes)}</span>
+            <span aria-hidden="true">•</span>
+            <span className="inline-flex items-center gap-1">
+              <Avatar src={file.uploaderAvatarDataUrl || undefined} name={file.uploaderName} size="xs" />
+              {file.uploaderName}
+            </span>
+            <span aria-hidden="true">•</span>
+            <span>
+              {formatMoscowDate(file.createdAt, {
+                day: 'numeric',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </span>
+          </div>
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
+        <Button variant="secondary" size="sm" onClick={() => onDownload(file)}>
+          Скачать
+        </Button>
+        {file.canDelete && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-red-400 hover:bg-red-500/10"
+            onClick={() => onDelete(file)}
+            loading={deleting}
+          >
+            Удалить
+          </Button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+export function KnowledgeBasePage() {
+  const queryClient = useQueryClient();
+
+  const overviewQuery = useQuery({
+    queryKey: ['knowledge', 'overview'],
+    queryFn: async () => (await knowledgeApi.overview()).data as KnowledgeOverviewDto,
+  });
+
+  const overview = overviewQuery.data;
+  const groups = overview?.groups ?? EMPTY_GROUPS;
+
+  const [activeGroup, setActiveGroup] = useState<string | null>(null);
+  const [category, setCategory] = useState<'all' | KnowledgeFileCategory>('all');
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+
+  const [uploadCategory, setUploadCategory] = useState<KnowledgeFileCategory>('Practical');
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // The tab is derived during render: an explicit choice wins, otherwise the
+  // student's own specialty, then the first available group. No effect needed,
+  // so switching groups never flashes an empty list.
+  const preferredGroupKey = overview?.currentGroupKey;
+  const effectiveGroup =
+    activeGroup && groups.some(g => g.key === activeGroup)
+      ? activeGroup
+      : preferredGroupKey && groups.some(g => g.key === preferredGroupKey)
+        ? preferredGroupKey
+        : groups[0]?.key ?? null;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  const filesQuery = useInfiniteQuery({
+    queryKey: ['knowledge', 'files', effectiveGroup, category, debouncedSearch],
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) =>
+      (
+        await knowledgeApi.files({
+          group: effectiveGroup ?? undefined,
+          category: category === 'all' ? undefined : category,
+          search: debouncedSearch || undefined,
+          page: pageParam,
+          pageSize: PAGE_SIZE,
+        })
+      ).data,
+    getNextPageParam: last =>
+      last.page * last.pageSize < last.total ? last.page + 1 : undefined,
+    enabled: Boolean(effectiveGroup),
+  });
+
+  const files = filesQuery.data?.pages.flatMap(p => p.items) ?? [];
+  const total = filesQuery.data?.pages[0]?.total ?? 0;
+  const quota = overview?.quota;
+
+  const activeGroupStat = useMemo(
+    () => groups.find(g => g.key === effectiveGroup) ?? null,
+    [groups, effectiveGroup],
+  );
+
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: ['knowledge', 'overview'] });
+    void queryClient.invalidateQueries({ queryKey: ['knowledge', 'files'] });
+  };
+
+  const handleDownload = (file: KnowledgeFileDto) => {
+    window.location.assign(knowledgeApi.downloadUrl(file.id));
+  };
+
+  const handleDelete = async (file: KnowledgeFileDto) => {
+    if (!confirm(`Удалить «${file.fileName}» из базы знаний?`)) return;
+    setDeletingId(file.id);
+    try {
+      await knowledgeApi.remove(file.id);
+      notifySuccess('Файл удалён');
+      invalidate();
+    } catch (err) {
+      notifyFailure(err, 'Не удалось удалить файл');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const uploadFile = async (file: File) => {
+    if (!effectiveGroup) {
+      notifyFailure(null, 'Сначала выберите группу');
+      return;
+    }
+    if (file.size === 0) {
+      notifyFailure(null, 'Файл пустой');
+      return;
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      notifyFailure(null, `Файл больше ${formatFileSize(MAX_FILE_BYTES)}`);
+      return;
+    }
+    if (quota && file.size > quota.remainingBytes) {
+      notifyFailure(
+        null,
+        `Не хватает дневного лимита. Осталось ${formatFileSize(quota.remainingBytes)}`,
+      );
+      return;
+    }
+
+    setUploading(true);
+    setUploadProgress(0);
+    try {
+      await knowledgeApi.upload(
+        file,
+        { group: effectiveGroup, category: uploadCategory, fileName: file.name },
+        percent => setUploadProgress(percent),
+      );
+      notifySuccess(`«${file.name}» загружен`);
+      invalidate();
+    } catch (err) {
+      notifyFailure(err, extractErrorMessage(err, 'Не удалось загрузить файл'));
+    } finally {
+      setUploading(false);
+      setUploadProgress(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) void uploadFile(file);
+  };
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) void uploadFile(file);
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-dark-text">База знаний</h1>
+          <p className="text-dark-textMuted">
+            Практические работы, отчёты и файлы по группам — делятся все студенты
+          </p>
+        </div>
+        <Badge variant="info">Лимит 3 ГБ в день</Badge>
+      </div>
+
+      {overviewQuery.isLoading ? (
+        <Card>
+          <CardContent>
+            <p className="py-10 text-center text-dark-textMuted">Загрузка базы знаний…</p>
+          </CardContent>
+        </Card>
+      ) : overviewQuery.isError ? (
+        <Card>
+          <CardContent>
+            <div className="py-8 text-center">
+              <p className="text-dark-textMuted">Не удалось загрузить базу знаний.</p>
+              <Button
+                variant="secondary"
+                className="mt-3"
+                onClick={() => void overviewQuery.refetch()}
+              >
+                Повторить
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          {/* Group tabs */}
+          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Группы">
+            {groups.map(group => {
+              const isActive = group.key === effectiveGroup;
+              return (
+                <button
+                  key={group.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setActiveGroup(group.key)}
+                  className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition-all duration-200 ${
+                    isActive
+                      ? 'border-primary-500/40 bg-primary-500/20 text-primary-400'
+                      : 'border-dark-border bg-dark-card text-dark-textMuted hover:bg-dark-border hover:text-dark-text'
+                  }`}
+                >
+                  {group.key}
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
+                      isActive ? 'bg-primary-500/30 text-primary-300' : 'bg-dark-border text-dark-textMuted'
+                    }`}
+                  >
+                    {group.fileCount}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="order-2 min-w-0 space-y-4 lg:order-1">
+              {/* Search + category filter */}
+              <Card padding="sm">
+                <div className="flex flex-col gap-3">
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-dark-textMuted" aria-hidden="true">
+                      🔎
+                    </span>
+                    <input
+                      type="search"
+                      value={search}
+                      onChange={e => setSearch(e.target.value)}
+                      placeholder="Поиск по названию файла"
+                      aria-label="Поиск по названию файла"
+                      className="input pl-9"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Раздел файлов">
+                    {CATEGORY_FILTERS.map(filter => {
+                      const isActive = category === filter.value;
+                      return (
+                        <button
+                          key={filter.value}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => setCategory(filter.value)}
+                          className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+                            isActive
+                              ? 'border-primary-500/40 bg-primary-500/20 text-primary-400'
+                              : 'border-dark-border bg-dark-bg text-dark-textMuted hover:text-dark-text'
+                          }`}
+                        >
+                          {filter.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </Card>
+
+              {filesQuery.isLoading ? (
+                <Card>
+                  <CardContent>
+                    <p className="py-10 text-center text-dark-textMuted">Загрузка файлов…</p>
+                  </CardContent>
+                </Card>
+              ) : filesQuery.isError ? (
+                <Card>
+                  <CardContent>
+                    <div className="py-8 text-center">
+                      <p className="text-dark-textMuted">Не удалось загрузить файлы.</p>
+                      <Button variant="secondary" className="mt-3" onClick={() => void filesQuery.refetch()}>
+                        Повторить
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : files.length === 0 ? (
+                <Card>
+                  <CardContent>
+                    <div className="py-12 text-center">
+                      <p className="text-4xl" aria-hidden="true">📚</p>
+                      <p className="mt-3 font-medium text-dark-text">
+                        {debouncedSearch ? 'Ничего не найдено' : 'Здесь пока пусто'}
+                      </p>
+                      <p className="mt-1 text-sm text-dark-textMuted">
+                        {debouncedSearch
+                          ? 'Попробуйте изменить запрос или раздел.'
+                          : `Загрузите первый файл для группы ${effectiveGroup ?? ''}.`}
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : (
+                <Card padding="sm">
+                  <ul className="space-y-2">
+                    {files.map(file => (
+                      <FileRow
+                        key={file.id}
+                        file={file}
+                        onDownload={handleDownload}
+                        onDelete={handleDelete}
+                        deleting={deletingId === file.id}
+                      />
+                    ))}
+                  </ul>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-dark-textMuted">
+                      Показано {files.length} из {total}
+                    </p>
+                    {files.length < total && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        loading={filesQuery.isFetchingNextPage}
+                        onClick={() => void filesQuery.fetchNextPage()}
+                      >
+                        Показать ещё
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+              )}
+            </div>
+
+            {/* Upload + quota panel */}
+            <div className="order-1 space-y-4 lg:order-2">
+              <Card padding="sm">
+                <CardHeader>
+                  <CardTitle className="text-base">
+                    Загрузка в {effectiveGroup ?? 'группу'}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <label className="block text-sm font-medium text-dark-text" htmlFor="knowledge-category">
+                    Раздел
+                  </label>
+                  <select
+                    id="knowledge-category"
+                    className="input"
+                    value={uploadCategory}
+                    onChange={e => setUploadCategory(e.target.value as KnowledgeFileCategory)}
+                    disabled={uploading}
+                  >
+                    {(Object.keys(CATEGORY_LABELS) as KnowledgeFileCategory[]).map(key => (
+                      <option key={key} value={key}>{CATEGORY_LABELS[key]}</option>
+                    ))}
+                  </select>
+
+                  <div
+                    onDragOver={e => { e.preventDefault(); setDragging(true); }}
+                    onDragLeave={() => setDragging(false)}
+                    onDrop={handleDrop}
+                    className={`rounded-xl border-2 border-dashed p-4 text-center transition-colors ${
+                      dragging
+                        ? 'border-primary-500 bg-primary-500/10'
+                        : 'border-dark-border bg-dark-bg'
+                    }`}
+                  >
+                    <p className="text-2xl" aria-hidden="true">📤</p>
+                    <p className="mt-2 text-sm text-dark-text">
+                      Перетащите файл сюда
+                    </p>
+                    <p className="mt-1 text-xs text-dark-textMuted">
+                      или выберите на устройстве · до {formatFileSize(MAX_FILE_BYTES)}
+                    </p>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      className="sr-only"
+                      onChange={handleInputChange}
+                      disabled={uploading}
+                      aria-label="Выбрать файл для загрузки"
+                    />
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="mt-3"
+                      onClick={() => fileInputRef.current?.click()}
+                      loading={uploading}
+                    >
+                      Выбрать файл
+                    </Button>
+                  </div>
+
+                  {uploading && (
+                    <div>
+                      <div className="flex items-center justify-between text-xs text-dark-textMuted">
+                        <span>Загрузка…</span>
+                        <span>{uploadProgress ?? 0}%</span>
+                      </div>
+                      <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-dark-border">
+                        <div
+                          className="h-full rounded-full bg-primary-500 transition-all duration-150"
+                          style={{ width: `${uploadProgress ?? 0}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {activeGroupStat && (
+                    <p className="text-xs text-dark-textMuted">
+                      В группе {activeGroupStat.key}: {activeGroupStat.fileCount} файлов ·{' '}
+                      {formatFileSize(activeGroupStat.totalBytes)}
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+
+              {quota && (
+                <Card padding="sm">
+                  <QuotaBar quota={quota} />
+                </Card>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

@@ -36,6 +36,7 @@ const loadSharePage = () => import('./pages/chats/SharePage').then(m => ({ defau
 const loadCollegeInfoPage = () => import('./pages/college/CollegeInfoPage').then(m => ({ default: m.CollegeInfoPage }));
 const loadCollegeMapPage = () => import('./pages/college/CollegeMapPage').then(m => ({ default: m.CollegeMapPage }));
 const loadGamesPage = () => import('./pages/games/GamesPage').then(m => ({ default: m.GamesPage }));
+const loadKnowledgeBasePage = () => import('./pages/knowledge/KnowledgeBasePage').then(m => ({ default: m.KnowledgeBasePage }));
 const loadEscapeGamePage = () => import('./pages/games/escape/EscapeGamePage');
 const loadWord404Page = () => import('./pages/games/word404/Word404Page');
 
@@ -60,6 +61,7 @@ const SharePage = lazy(loadSharePage);
 const CollegeInfoPage = lazy(loadCollegeInfoPage);
 const CollegeMapPage = lazy(loadCollegeMapPage);
 const GamesPage = lazy(loadGamesPage);
+const KnowledgeBasePage = lazy(loadKnowledgeBasePage);
 const EscapeGamePage = lazy(loadEscapeGamePage);
 const Word404Page = lazy(loadWord404Page);
 
@@ -72,6 +74,7 @@ const PREFETCHED_ROUTES = [
   loadNewsPage,
   loadClubsPage,
   loadChatsPage,
+  loadKnowledgeBasePage,
   loadCollegeInfoPage,
   loadProfilePage,
 ];
@@ -259,6 +262,7 @@ function AppRoutes() {
         <Route path="performance" element={<Navigate to="/grades" replace />} />
         <Route path="assignments" element={<AssignmentsPage />} />
         <Route path="news" element={<NewsPage />} />
+        <Route path="knowledge" element={<KnowledgeBasePage />} />
         <Route path="clubs" element={<ClubsPage />} />
         {/* Старый адрес кружка: чат кружка живёт внутри вкладки чатов. */}
         <Route path="clubs/:clubId" element={<ClubChatRedirect />} />

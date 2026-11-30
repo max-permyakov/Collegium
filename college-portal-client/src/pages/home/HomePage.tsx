@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { scheduleApi } from '../../services/api';
@@ -13,23 +13,51 @@ import { RoomButton } from '../../components/college/RoomButton';
 import { NewsViewerModal } from '../../components/news/NewsViewerModal';
 import { GradeCalendar } from '../../components/grades/GradeCalendar';
 import { buildDayIndex } from '../../utils/gradeCalendar';
-import { formatMoscowDate, formatMoscowTime, moscowDateISO, moscowNowTimeHMS, moscowWeekStartISO } from '../../utils/datetime';
+import {
+  addDaysISO,
+  formatMoscowDate,
+  moscowDateISO,
+  moscowNowTimeHMS,
+  moscowWeekStartISO,
+} from '../../utils/datetime';
 import { shortName } from '../../utils/names';
 import { pageCache } from '../../utils/pageCache';
 import { FunLoader } from '../../components/ambient/FunLoader';
 import { HOME } from '../../components/ambient/loadPhrases';
 import { DayMood } from '../../components/home/DayMood';
-import type { Lesson, KkepikScheduleResponse, AnnouncementListItem, AssignmentListItem, PerformanceResponse } from '../../types';
+import type {
+  Lesson,
+  ScheduleDay,
+  AnnouncementListItem,
+  AssignmentListItem,
+  PerformanceResponse,
+} from '../../types';
 
 interface DashboardData {
-  remainingToday?: Lesson[];
   /** Все пары сегодня — для виджета настроения (DayMood). */
   todayAll?: Lesson[];
-  todaySource?: 'kkepik';
-  kkepik?: KkepikScheduleResponse;
+  /** Дни загруженной недели; выбранный день берётся отсюда. */
+  days?: ScheduleDay[];
+  weekStart?: string;
   performance?: PerformanceResponse | null;
   news?: AnnouncementListItem[];
   assignments?: AssignmentListItem[];
+}
+
+/** Monday-first week start (ISO 'YYYY-MM-DD') for an arbitrary date. */
+function weekStartOfISO(iso: string): string {
+  const date = new Date(`${iso}T00:00:00Z`);
+  const offset = (date.getUTCDay() + 6) % 7;
+  date.setUTCDate(date.getUTCDate() - offset);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Ярлык дня относительно сегодняшнего: «Сегодня», «Завтра», «Вчера». */
+function relativeDayLabel(iso: string, todayISO: string): string | null {
+  if (iso === todayISO) return 'Сегодня';
+  if (iso === addDaysISO(todayISO, 1)) return 'Завтра';
+  if (iso === addDaysISO(todayISO, -1)) return 'Вчера';
+  return null;
 }
 
 const teacherShort = (teacher: Lesson['teacher']) => {
@@ -41,6 +69,54 @@ const teacherShort = (teacher: Lesson['teacher']) => {
   return `${teacher.lastName} ${initials}`.trim();
 };
 
+const _formatTime = (time: string) => time.slice(0, 5);
+
+/** Быстрые переходы из главной в основные разделы портала. */
+const MENU_TILES = [
+  {
+    to: '/schedule',
+    title: 'Расписание',
+    hint: 'Пары и звонки',
+    icon: '📅',
+    tone: 'from-sky-500/20 to-cyan-500/5',
+  },
+  {
+    to: '/grades',
+    title: 'Оценки',
+    hint: 'Успеваемость',
+    icon: '🎓',
+    tone: 'from-emerald-500/20 to-teal-500/5',
+  },
+  {
+    to: '/chats',
+    title: 'Чаты',
+    hint: 'Сообщения и кружки',
+    icon: '💬',
+    tone: 'from-violet-500/20 to-fuchsia-500/5',
+  },
+  {
+    to: '/knowledge',
+    title: 'База знаний',
+    hint: 'Работы и отчёты',
+    icon: '📚',
+    tone: 'from-amber-500/20 to-orange-500/5',
+  },
+  {
+    to: '/profile?tab=referrals',
+    title: 'Магазин',
+    hint: 'KepkaCoin и награды',
+    icon: '🛍️',
+    tone: 'from-rose-500/20 to-pink-500/5',
+  },
+  {
+    to: '/games',
+    title: 'Игры',
+    hint: 'Отдых между парами',
+    icon: '🎮',
+    tone: 'from-indigo-500/20 to-blue-500/5',
+  },
+] as const;
+
 export function HomePage() {
   const { user } = useAuth();
   const cacheKey = `home:dashboard:${user?.id ?? 'guest'}`;
@@ -49,15 +125,22 @@ export function HomePage() {
   const [isLoading, setIsLoading] = useState(!cachedDashboard);
   const [viewNews, setViewNews] = useState<AnnouncementListItem | null>(null);
 
-  const gradeDayIndex = useMemo(() => buildDayIndex(dashboardData.performance ?? null), [dashboardData.performance]);
   const todayISO = moscowDateISO();
+  const [selectedISO, setSelectedISO] = useState(todayISO);
+  const [scheduleLoading, setScheduleLoading] = useState(false);
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
+
+  // Weeks visited during this session; returning to yesterday/tomorrow is
+  // instant instead of another round-trip.
+  const weekCacheRef = useRef<Map<string, ScheduleDay[]>>(new Map());
+  const weekRequestRef = useRef<string | null>(null);
+
+  const gradeDayIndex = useMemo(
+    () => buildDayIndex(dashboardData.performance ?? null),
+    [dashboardData.performance],
+  );
   // Дневник привязан? Без него оценки доставить нечем (админам привязка не нужна).
   const noDiary = user?.role !== 'Admin' && user?.hasDiaryLink === false;
-
-  const _formatDate = (dateStr: string) =>
-    formatMoscowDate(dateStr, { day: 'numeric', month: 'short', weekday: 'short' });
-
-  const _formatTime = (time: string) => time.slice(0, 5);
 
   const loadDashboard = async () => {
     if (!user?.studentProfile) {
@@ -66,13 +149,10 @@ export function HomePage() {
     }
 
     try {
-      const todayStr = moscowDateISO();
       const weekStartStr = moscowWeekStartISO();
-      const nowTime = moscowNowTimeHMS();
 
-      const [scheduleRes, kkepikRes, newsRes, assignmentsRes, perfRes] = await Promise.allSettled([
+      const [scheduleRes, newsRes, assignmentsRes, perfRes] = await Promise.allSettled([
         scheduleApi.getWeek(weekStartStr),
-        scheduleApi.getKkepik(),
         newsApi.getNews(user.studentProfile?.studyGroupId),
         assignmentsApi.getMyAssignments(),
         // Без дневника оценки взять неоткуда — не ходим в API впустую.
@@ -81,25 +161,21 @@ export function HomePage() {
           : gradesApi.getPerformance(),
       ]);
 
-      let remainingToday: Lesson[] = [];
-      let todayAll: Lesson[] = [];
-      let todaySource: 'kkepik' | undefined = undefined;
+      let days: ScheduleDay[] = [];
+      let weekStart = weekStartStr;
       if (scheduleRes.status === 'fulfilled' && scheduleRes.value.data?.days) {
-        const todayDay = scheduleRes.value.data.days.find(
-          d => d.date === todayStr || d.date.slice(0, 10) === todayStr
-        );
-        if (todayDay) {
-          todayAll = todayDay.lessons;
-          remainingToday = todayDay.lessons.filter(l => l.startTime > nowTime);
-          if (todayDay.source === 'kkepik') todaySource = 'kkepik';
-        }
+        days = scheduleRes.value.data.days;
+        weekStart = scheduleRes.value.data.startDate ?? weekStartStr;
+        weekCacheRef.current.set(weekStart, days);
       }
 
+      const todayDay = days.find(d => d.date === todayISO || d.date.slice(0, 10) === todayISO);
+      const todayAll = todayDay?.lessons ?? [];
+
       const nextData: DashboardData = {
-        remainingToday,
         todayAll,
-        todaySource,
-        kkepik: kkepikRes.status === 'fulfilled' ? kkepikRes.value.data : undefined,
+        days,
+        weekStart,
         performance: perfRes.status === 'fulfilled' ? perfRes.value.data : null,
         news: newsRes.status === 'fulfilled' ? newsRes.value.data?.slice(0, 3) : [],
         assignments: assignmentsRes.status === 'fulfilled' ? assignmentsRes.value.data?.slice(0, 3) : [],
@@ -117,6 +193,51 @@ export function HomePage() {
     loadDashboard();
   }, [user]);
 
+  /** Догружает неделю, если выбранный день в неё не попал. */
+  const loadWeek = async (weekStart: string) => {
+    if (weekRequestRef.current === weekStart) return;
+    weekRequestRef.current = weekStart;
+    setScheduleLoading(true);
+    setScheduleError(null);
+
+    try {
+      const res = await scheduleApi.getWeek(weekStart);
+      const days = res.data?.days;
+      if (days) {
+        weekCacheRef.current.set(weekStart, days);
+        setDashboardData(prev => {
+          const next = { ...prev, days, weekStart };
+          pageCache.set(cacheKey, next);
+          return next;
+        });
+      }
+    } catch (err) {
+      console.error('Failed to load week schedule:', err);
+      setScheduleError('Не удалось загрузить расписание');
+    } finally {
+      weekRequestRef.current = null;
+      setScheduleLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isLoading || !user?.studentProfile) return;
+    const needed = weekStartOfISO(selectedISO);
+    if (dashboardData.weekStart === needed) return;
+
+    const cachedDays = weekCacheRef.current.get(needed);
+    if (cachedDays) {
+      setDashboardData(prev => {
+        const next = { ...prev, days: cachedDays, weekStart: needed };
+        pageCache.set(cacheKey, next);
+        return next;
+      });
+      return;
+    }
+
+    void loadWeek(needed);
+  }, [selectedISO, isLoading, user, dashboardData.weekStart]);
+
   if (isLoading) {
     return <FunLoader pool={HOME} label="Загрузка главной" />;
   }
@@ -125,6 +246,22 @@ export function HomePage() {
     const parts = (user?.displayName || '').split(/\s+/).filter(Boolean);
     return parts[1] || parts[0] || 'Студент';
   })();
+
+  const toggleDay = (delta: number) => {
+    setSelectedISO(prev => addDaysISO(prev, delta));
+  };
+
+  const selectedDay = dashboardData.days?.find(
+    d => d.date === selectedISO || d.date.slice(0, 10) === selectedISO,
+  );
+  const selectedLessons = selectedDay?.lessons ?? [];
+  const relativeLabel = relativeDayLabel(selectedISO, todayISO);
+  const selectedDateLabel = formatMoscowDate(`${selectedISO}T12:00:00Z`, {
+    day: 'numeric',
+    month: 'long',
+    weekday: 'short',
+  });
+  const nowTime = moscowNowTimeHMS();
 
   return (
     <div className="space-y-6">
@@ -136,122 +273,169 @@ export function HomePage() {
           <p className="text-dark-textMuted">Вот ваша сводка на сегодня</p>
         </div>
         <a href='/profile'>
-        <Avatar src={user?.studentProfile?.avatarDataUrl || undefined} name={user?.displayName || ''} size="lg" />
+          <Avatar src={user?.studentProfile?.avatarDataUrl || undefined} name={user?.displayName || ''} size="lg" />
         </a>
       </div>
 
       {/* Настроение дня: реакция на количество пар и отметок за сегодня */}
       <DayMood todayAll={dashboardData.todayAll} marksToday={gradeDayIndex.get(todayISO)} />
 
-      <div className="grid min-w-0 gap-4 lg:grid-cols-2">
-        <Card variant="hover" className="min-w-0 overflow-hidden">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 min-w-0">
-              <span className="truncate">Оставшиеся пары сегодня</span>
-              {dashboardData.todaySource === 'kkepik' && (
-                <Badge variant="primary" className="text-[10px] shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse inline-block mr-1" />
-                  от kkepik
-                </Badge>
-              )}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {dashboardData.remainingToday && dashboardData.remainingToday.length > 0 ? (
-              <div className="space-y-2">
-                {dashboardData.remainingToday.map((lesson, i) => (
-                  <div key={i} className="min-w-0 p-3 rounded-xl bg-dark-bg border border-dark-border">
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <Badge variant="primary">
-                        {_formatTime(lesson.startTime)} - {_formatTime(lesson.endTime)}
-                      </Badge>
-                    </div>
-                    <p className="font-medium text-dark-text break-words">{lesson.name}</p>
-                    {lesson.classroom && lesson.classroom.name && (
-                      <RoomButton
-                        roomName={lesson.classroom.name}
-                        lessonName={lesson.name}
-                        teacherName={teacherShort(lesson.teacher)}
-                        className="block text-sm text-primary-400 hover:text-primary-300 hover:underline mt-1 disabled:opacity-60 text-left break-words"
-                      />
-                    )}
-                    {lesson.teacher && (
-                      <p className="text-sm text-dark-textMuted break-words">{teacherShort(lesson.teacher)}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-dark-textMuted text-center py-8">Сегодня пар больше нет</p>
-            )}
-          </CardContent>
-          <CardFooter>
-            <Link to="/schedule" className="w-full">
-              <Button variant="ghost" className="w-full">Открыть расписание</Button>
-            </Link>
-          </CardFooter>
-        </Card>
+      {/* Расписание одного дня с переходом вчера / завтра */}
+      <Card variant="hover" className="min-w-0 overflow-hidden">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 mb-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => toggleDay(-1)}
+              className="btn-ghost shrink-0 rounded-xl p-2"
+              aria-label="Предыдущий день"
+              title="Предыдущий день"
+            >
+              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+            <div className="min-w-0">
+              <CardTitle className="flex flex-wrap items-center gap-2">
+                <span className="truncate">{relativeLabel ?? 'Расписание'}</span>
+                {selectedDay?.source === 'kkepik' && (
+                  <Badge variant="primary" className="shrink-0 text-[10px]">
+                    <span className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                    от kkepik
+                  </Badge>
+                )}
+              </CardTitle>
+              <p className="mt-0.5 text-sm capitalize text-dark-textMuted">{selectedDateLabel}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => toggleDay(1)}
+              className="btn-ghost shrink-0 rounded-xl p-2"
+              aria-label="Следующий день"
+              title="Следующий день"
+            >
+              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          </div>
 
-        <Card variant="hover" className="min-w-0 overflow-hidden">
-          <CardHeader className="flex flex-row items-center justify-between gap-2">
-            <CardTitle className="flex items-center gap-1 min-w-0">
-              <span className="truncate">Актуальное расписание kkepik</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => { setIsLoading(true); loadDashboard(); }}
-                aria-label="Обновить расписание на завтра"
-                className="shrink-0"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                </svg>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => void loadWeek(weekStartOfISO(selectedISO))}
+              aria-label="Обновить расписание"
+              title="Обновить расписание"
+              loading={scheduleLoading}
+            >
+              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+            </Button>
+            {selectedISO !== todayISO && (
+              <Button variant="secondary" size="sm" onClick={() => setSelectedISO(todayISO)}>
+                Сегодня
               </Button>
-            </CardTitle>
-            {dashboardData.kkepik?.date && (
-              <Badge variant="info">{_formatDate(dashboardData.kkepik.date)}</Badge>
             )}
-          </CardHeader>
-          <CardContent>
-            {dashboardData.kkepik && dashboardData.kkepik.lessons.length > 0 ? (
-              <div className="space-y-2">
-                {dashboardData.kkepik.lessons.slice(0, 5).map((lesson, i) => (
-                  <div key={i} className="min-w-0 p-3 rounded-xl bg-dark-bg border border-dark-border">
-                    <div className="flex items-center gap-2 mb-1.5">
+            {selectedDay?.isShort && <Badge variant="warning">Короткий день</Badge>}
+          </div>
+        </CardHeader>
+
+        <CardContent>
+          {scheduleLoading ? (
+            <p className="py-8 text-center text-dark-textMuted">Загрузка расписания…</p>
+          ) : scheduleError ? (
+            <div className="py-8 text-center">
+              <p className="text-dark-textMuted">{scheduleError}</p>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="mt-3"
+                onClick={() => void loadWeek(weekStartOfISO(selectedISO))}
+              >
+                Повторить
+              </Button>
+            </div>
+          ) : selectedDay?.isHoliday ? (
+            <p className="py-8 text-center text-dark-textMuted">🎉 Выходной день</p>
+          ) : selectedLessons.length > 0 ? (
+            <div className="space-y-2">
+              {selectedLessons.map((lesson, i) => {
+                const past = selectedISO === todayISO && lesson.endTime < nowTime;
+                return (
+                  <div
+                    key={`${lesson.startTime}-${i}`}
+                    className={`min-w-0 rounded-xl border border-dark-border bg-dark-bg p-3 transition-opacity ${
+                      past ? 'opacity-60' : ''
+                    }`}
+                  >
+                    <div className="mb-1.5 flex flex-wrap items-center gap-2">
                       <Badge variant="primary">
                         {_formatTime(lesson.startTime)} - {_formatTime(lesson.endTime)}
                       </Badge>
                       <span className="text-xs text-dark-textMuted">пара {i + 1}</span>
+                      {past && <span className="text-xs text-dark-textMuted">прошла</span>}
                     </div>
-                    <p className="font-medium text-dark-text break-words">{lesson.name}</p>
+                    <p className="break-words font-medium text-dark-text">{lesson.name}</p>
                     {lesson.classroom && lesson.classroom.name && (
                       <RoomButton
                         roomName={lesson.classroom.name}
                         lessonName={lesson.name}
                         teacherName={teacherShort(lesson.teacher)}
-                        className="block text-sm text-primary-400 hover:text-primary-300 hover:underline mt-1 disabled:opacity-60 text-left break-words"
+                        className="mt-1 block break-words text-left text-sm text-primary-400 hover:text-primary-300 hover:underline disabled:opacity-60"
                       />
                     )}
                     {lesson.teacher && (
-                      <p className="text-sm text-dark-textMuted break-words">{teacherShort(lesson.teacher)}</p>
+                      <p className="break-words text-sm text-dark-textMuted">{teacherShort(lesson.teacher)}</p>
                     )}
                   </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-dark-textMuted text-center py-8">Расписания пока нет</p>
-            )}
-          </CardContent>
-          {dashboardData.kkepik?.updatedAt && (
-            <CardFooter>
-              <p className="text-xs text-dark-textMuted flex items-center gap-3">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse inline-block flex-shrink-0" />
-                Обновлено от kkepik в {formatMoscowTime(dashboardData.kkepik.updatedAt, { hour: '2-digit', minute: '2-digit' })}
-              </p>
-            </CardFooter>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="py-8 text-center text-dark-textMuted">Пар нет — отдыхайте</p>
           )}
-        </Card>
-      </div>
+        </CardContent>
+
+        <CardFooter>
+          <Link to="/schedule" className="w-full">
+            <Button variant="ghost" className="w-full">Открыть расписание</Button>
+          </Link>
+        </CardFooter>
+      </Card>
+
+      {/* Быстрое меню разделов портала */}
+      <section aria-labelledby="home-menu-title">
+        <div className="mb-3 flex items-baseline justify-between gap-2">
+          <h2 id="home-menu-title" className="text-lg font-semibold text-dark-text">Разделы</h2>
+          <span className="text-xs text-dark-textMuted">Всё важное — в один клик</span>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {MENU_TILES.map(tile => (
+            <Link key={tile.to} to={tile.to} className="group min-w-0">
+              <Card
+                variant="hover"
+                padding="sm"
+                className="flex h-full items-center gap-3 bg-gradient-to-br transition-colors"
+              >
+                <span
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-xl ${tile.tone}`}
+                  aria-hidden="true"
+                >
+                  {tile.icon}
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate font-medium text-dark-text transition-colors group-hover:text-primary-400">
+                    {tile.title}
+                  </span>
+                  <span className="block truncate text-xs text-dark-textMuted">{tile.hint}</span>
+                </span>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card variant="hover">
@@ -293,7 +477,7 @@ export function HomePage() {
                     <div className="flex items-center justify-between p-3 rounded-xl bg-dark-bg border border-dark-border hover:border-primary-500/50 transition-colors">
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-dark-text truncate">{assignment.title}</p>
-                        <p className="text-sm text-dark-textMuted">{assignment.studyGroupName} • {_formatDate(assignment.dueAt)}</p>
+                        <p className="text-sm text-dark-textMuted">{assignment.studyGroupName} • {formatMoscowDate(assignment.dueAt, { day: 'numeric', month: 'short' })}</p>
                       </div>
                       <Badge variant={new Date(assignment.dueAt) < new Date() ? 'danger' : 'warning'}>
                         {new Date(assignment.dueAt) < new Date() ? 'Просрочено' : 'Активно'}
@@ -332,7 +516,7 @@ export function HomePage() {
                     <div className="flex items-center gap-2 mt-2">
                       <Avatar src={news.authorAvatar || undefined} name={news.authorName} size="xs" />
                       <span className="text-xs text-dark-textMuted truncate">{shortName(news.authorName)}</span>
-                      <span className="text-xs text-dark-textMuted ml-auto shrink-0">{_formatDate(news.publishedAt)}</span>
+                      <span className="text-xs text-dark-textMuted ml-auto shrink-0">{formatMoscowDate(news.publishedAt, { day: 'numeric', month: 'short' })}</span>
                     </div>
                   </div>
                 </button>
