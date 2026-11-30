@@ -19,6 +19,8 @@ import {
 } from '../../utils/rewards';
 import { ChatBackgroundSettings } from '../../components/chat/ChatBackgroundSettings';
 import { AppAppearanceSettings } from '../../components/profile/AppAppearanceSettings';
+import { PwaInstallSection } from '../../components/profile/PwaInstallSection';
+import { PushNotificationsSection } from '../../components/profile/PushNotificationsSection';
 import { FunLoader } from '../../components/ambient/FunLoader';
 import { PROFILE } from '../../components/ambient/loadPhrases';
 import type { ReferralSummaryDto, SetCosmeticsRequest } from '../../types';
@@ -335,6 +337,25 @@ export function CosmeticsTab() {
               </div>
             </>
           )}
+        </CardContent>
+      </Card>
+
+      {/* Приложение и уведомления — то же, что открывает шестерёнка в профиле */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Приложение</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <PwaInstallSection />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Уведомления</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <PushNotificationsSection />
         </CardContent>
       </Card>
 

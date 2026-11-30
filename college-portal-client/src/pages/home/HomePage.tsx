@@ -11,7 +11,6 @@ import { Badge } from '../../components/ui/Badge';
 import { Avatar } from '../../components/ui/Avatar';
 import { RoomButton } from '../../components/college/RoomButton';
 import { NewsViewerModal } from '../../components/news/NewsViewerModal';
-import { ProfileSettingsModal } from '../../components/profile/ProfileSettingsModal';
 import { GradeCalendar } from '../../components/grades/GradeCalendar';
 import { buildDayIndex } from '../../utils/gradeCalendar';
 import {
@@ -77,10 +76,8 @@ interface MenuTile {
   hint: string;
   icon: string;
   tone: string;
-  /** Route for navigation tiles. */
-  to?: string;
-  /** Opens the profile settings modal instead of navigating. */
-  action?: 'settings';
+  /** Route the tile navigates to. */
+  to: string;
   /** Only shown to full admins or users with granted rights. */
   adminOnly?: boolean;
 }
@@ -173,7 +170,7 @@ const MENU_TILES: MenuTile[] = [
     adminOnly: true,
   },
   {
-    action: 'settings',
+    to: '/profile?tab=settings',
     title: 'Настройки',
     hint: 'Приложение и уведомления',
     icon: '⚙️',
@@ -188,7 +185,6 @@ export function HomePage() {
   const [dashboardData, setDashboardData] = useState<DashboardData>(cachedDashboard ?? {});
   const [isLoading, setIsLoading] = useState(!cachedDashboard);
   const [viewNews, setViewNews] = useState<AnnouncementListItem | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const todayISO = moscowDateISO();
   const [selectedISO, setSelectedISO] = useState(todayISO);
@@ -353,12 +349,12 @@ export function HomePage() {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-2">
             {MENU_TILES
               .filter(tile => !tile.adminOnly || user?.role === 'Admin' || hasAnyPermission)
-              .map(tile => {
-                const card = (
+              .map(tile => (
+                <Link key={tile.title} to={tile.to} className="group min-w-0">
                   <Card
                     variant="hover"
                     padding="sm"
-                    className={`flex h-full min-h-[88px] items-center gap-3 border-2 border-dark-border/80 bg-gradient-to-br transition-colors group-hover:border-primary-500/60 ${tile.tone}`}
+                    className={`flex h-full min-h-[88px] items-center gap-3 rounded-[1.75rem] border-2 border-dark-border/80 bg-gradient-to-br transition-colors group-hover:border-primary-500/60 ${tile.tone}`}
                   >
                     <span
                       className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-dark-bg/60 text-2xl"
@@ -373,27 +369,8 @@ export function HomePage() {
                       <span className="block truncate text-xs text-dark-textMuted">{tile.hint}</span>
                     </span>
                   </Card>
-                );
-
-                if (tile.action === 'settings') {
-                  return (
-                    <button
-                      key={tile.title}
-                      type="button"
-                      onClick={() => setSettingsOpen(true)}
-                      className="group min-w-0 text-left"
-                    >
-                      {card}
-                    </button>
-                  );
-                }
-
-                return (
-                  <Link key={tile.title} to={tile.to ?? '/'} className="group min-w-0">
-                    {card}
-                  </Link>
-                );
-              })}
+                </Link>
+              ))}
           </div>
         </section>
 
@@ -620,7 +597,6 @@ export function HomePage() {
       </Card>
 
       <NewsViewerModal announcement={viewNews} onClose={() => setViewNews(null)} />
-      {settingsOpen && <ProfileSettingsModal onClose={() => setSettingsOpen(false)} />}
     </div>
   );
 }

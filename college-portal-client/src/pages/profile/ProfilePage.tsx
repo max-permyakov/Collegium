@@ -249,12 +249,14 @@ export function ProfilePage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+  const tabParam = new URLSearchParams(location.search).get('tab');
+  // "cosmetics" is the previous name of the settings tab — keep old links working.
   const activeTab = isAdminView
     ? 'profile'
-    : new URLSearchParams(location.search).get('tab') === 'referrals'
+    : tabParam === 'referrals'
       ? 'referrals'
-      : new URLSearchParams(location.search).get('tab') === 'cosmetics'
-        ? 'cosmetics'
+      : tabParam === 'settings' || tabParam === 'cosmetics'
+        ? 'settings'
         : 'profile';
 
   const { data: groups = [] } = useQuery<string[]>({
@@ -428,14 +430,14 @@ export function ProfilePage() {
       {!isAdminView && (
         <TabsList>
           <TabsTrigger value="profile">Профиль</TabsTrigger>
-          <TabsTrigger value="cosmetics">Настройки</TabsTrigger>
+          <TabsTrigger value="settings">Настройки</TabsTrigger>
           <TabsTrigger value="referrals">Рефералы</TabsTrigger>
         </TabsList>
       )}
       <TabsContent value="referrals" className="space-y-6">
         <ReferralTab />
       </TabsContent>
-      <TabsContent value="cosmetics" className="space-y-6">
+      <TabsContent value="settings" className="space-y-6">
         <CosmeticsTab />
       </TabsContent>
       <TabsContent value="profile">

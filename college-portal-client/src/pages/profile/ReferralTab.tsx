@@ -205,7 +205,7 @@ export function ReferralTab() {
                         Скачать
                       </Button>
                     ) : owned ? (
-                      <Link to="/profile?tab=cosmetics" className="btn btn-primary text-sm">
+                      <Link to="/profile?tab=settings" className="btn btn-primary text-sm">
                         Перейти
                       </Link>
                     ) : (
