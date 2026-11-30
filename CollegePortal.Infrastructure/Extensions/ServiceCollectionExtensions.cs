@@ -181,6 +181,12 @@ public static class ServiceCollectionExtensions
         services.AddHostedService<ChatUploadCleanupWorker>();
         services.AddHttpContextAccessor();
 
+        // Group knowledge base: files stream straight to disk, the 3 GB/day
+        // per-user allowance is enforced by the service.
+        services.Configure<KnowledgeStorageOptions>(configuration.GetSection("Knowledge"));
+        services.AddSingleton<IKnowledgeFileStore, KnowledgeFileStore>();
+        services.AddScoped<IKnowledgeService, KnowledgeService>();
+
         services.AddHttpClient<IDiaryApiClient, DiaryApiClient>((sp, client) =>
         {
             var options = sp.GetRequiredService<IOptions<DiaryApiOptions>>().Value;

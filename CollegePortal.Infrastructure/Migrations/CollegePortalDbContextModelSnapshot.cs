@@ -978,6 +978,53 @@ namespace CollegePortal.Infrastructure.Migrations
                     b.ToTable("KkepikSchedules");
                 });
 
+            modelBuilder.Entity("CollegePortal.Domain.Entities.KnowledgeFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Category")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("GroupKey")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<Guid>("UploaderId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupKey", "CreatedAt");
+
+                    b.HasIndex("UploaderId", "CreatedAt");
+
+                    b.ToTable("KnowledgeFiles");
+                });
+
             modelBuilder.Entity("CollegePortal.Domain.Entities.NewsComment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1866,6 +1913,17 @@ namespace CollegePortal.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.KnowledgeFile", b =>
+                {
+                    b.HasOne("CollegePortal.Domain.Entities.ApplicationUser", "Uploader")
+                        .WithMany()
+                        .HasForeignKey("UploaderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Uploader");
                 });
 
             modelBuilder.Entity("CollegePortal.Domain.Entities.NewsComment", b =>

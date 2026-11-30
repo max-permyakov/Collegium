@@ -1,0 +1,200 @@
+using System.Text;
+using CollegePortal.Domain.Entities;
+using CollegePortal.Domain.Enums;
+using CollegePortal.Infrastructure.Data;
+using CollegePortal.Infrastructure.Services;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+namespace CollegePortal.Tests;
+
+public class KnowledgeServiceTests : IDisposable
+{
+    private readonly CollegePortalDbContext _db;
+    private readonly KnowledgeFileStore _fileStore;
+    private readonly KnowledgeService _service;
+    private readonly string _root;
+
+    public KnowledgeServiceTests()
+    {
+        var options = new DbContextOptionsBuilder<CollegePortalDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+
+        _db = new CollegePortalDbContext(options);
+
+        _root = Path.Combine(Path.GetTempPath(), "collegium-tests-knowledge", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_root);
+
+        _fileStore = new KnowledgeFileStore(
+            Options.Create(new KnowledgeStorageOptions { FilesRoot = _root }),
+            new TestHostEnvironment(),
+            NullLogger<KnowledgeFileStore>.Instance);
+
+        _service = new KnowledgeService(_db, _fileStore, NullLogger<KnowledgeService>.Instance);
+    }
+
+    public void Dispose()
+    {
+        _db.Dispose();
+        try
+        {
+            if (Directory.Exists(_root))
+                Directory.Delete(_root, recursive: true);
+        }
+        catch
+        {
+            // Temp cleanup only.
+        }
+    }
+
+    [Theory]
+    [InlineData("ИСП-21", "ИСП")]
+    [InlineData("ССА 22", "ССА")]
+    [InlineData("кск-23/1", "КСК")]
+    [InlineData(" КСК ", "КСК")]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void GroupKeyFromName_TakesSpecialtyPrefix(string? name, string? expected)
+    {
+        KnowledgeService.GroupKeyFromName(name).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("исп", "ИСП")]
+    [InlineData(" кск ", "КСК")]
+    [InlineData("", null)]
+    [InlineData("../x", null)]
+    [InlineData("A", null)]
+    public void NormalizeGroupKey_ValidatesClientInput(string? key, string? expected)
+    {
+        KnowledgeService.NormalizeGroupKey(key).Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task GetOverview_IncludesBaselineGroupTabsAndQuota()
+    {
+        var userId = await SeedUserAsync();
+
+        var overview = await _service.GetOverviewAsync(userId);
+
+        overview.Groups.Select(g => g.Key).Should().Contain(new[] { "ИСП", "ССА", "КСК" });
+        overview.Quota.LimitBytes.Should().Be(KnowledgeService.DailyLimitBytes);
+        overview.Quota.UsedBytes.Should().Be(0);
+        overview.Quota.RemainingBytes.Should().Be(KnowledgeService.DailyLimitBytes);
+    }
+
+    [Fact]
+    public async Task SaveAsync_StoresFileMetadataAndSanitizesName()
+    {
+        var userId = await SeedUserAsync();
+        var payload = Encoding.UTF8.GetBytes("practical work");
+        using var content = new MemoryStream(payload);
+
+        var result = await _service.SaveAsync(
+            userId,
+            "исп",
+            KnowledgeFileCategory.Practical,
+            "../../lab1.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            payload.Length,
+            content);
+
+        result.Success.Should().BeTrue();
+        result.Error.Should().BeNull();
+        result.File.Should().NotBeNull();
+        result.File!.FileName.Should().Be("lab1.docx");
+        result.File.GroupKey.Should().Be("ИСП");
+        result.File.Category.Should().Be(KnowledgeFileCategory.Practical);
+        result.Quota!.UsedBytes.Should().Be(payload.Length);
+
+        var stored = await _db.KnowledgeFiles.AsNoTracking().SingleAsync();
+        stored.StorageKey.Should().NotBeNullOrWhiteSpace();
+        File.Exists(_fileStore.GetPath(stored.StorageKey)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task SaveAsync_RejectsUnknownGroupAndEmptyBody()
+    {
+        var userId = await SeedUserAsync();
+
+        var badGroup = await _service.SaveAsync(
+            userId, "!", null, "file.txt", "text/plain", 3, new MemoryStream(new byte[3]));
+
+        badGroup.Success.Should().BeFalse();
+        badGroup.Error.Should().Contain("группу");
+
+        var empty = await _service.SaveAsync(
+            userId, "ИСП", null, "file.txt", "text/plain", 0, new MemoryStream());
+
+        empty.Success.Should().BeFalse();
+        empty.Error.Should().Contain("пустой");
+    }
+
+    [Fact]
+    public async Task SaveAsync_RejectsFilesAboveSingleFileCap()
+    {
+        var userId = await SeedUserAsync();
+
+        var result = await _service.SaveAsync(
+            userId,
+            "ИСП",
+            null,
+            "huge.bin",
+            "application/octet-stream",
+            KnowledgeService.MaxFileBytes + 1,
+            new MemoryStream(new byte[8]));
+
+        result.Success.Should().BeFalse();
+        result.Error.Should().Contain("больше");
+        (await _db.KnowledgeFiles.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_OnlyAllowsUploaderOrAdmin()
+    {
+        var uploader = await SeedUserAsync("Uploader");
+        var other = await SeedUserAsync("Other");
+
+        var payload = new byte[] { 1, 2, 3 };
+        var upload = await _service.SaveAsync(
+            uploader, "ИСП", null, "file.bin", "application/octet-stream", payload.Length,
+            new MemoryStream(payload));
+
+        var forgot = await _service.DeleteAsync(other, isAdmin: false, upload.File!.Id);
+        forgot.Success.Should().BeFalse();
+
+        var removed = await _service.DeleteAsync(other, isAdmin: true, upload.File.Id);
+        removed.Success.Should().BeTrue();
+        (await _db.KnowledgeFiles.CountAsync()).Should().Be(0);
+    }
+
+    private async Task<Guid> SeedUserAsync(string name = "Student")
+    {
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = $"{name.ToLowerInvariant()}-{Guid.NewGuid():N}",
+            NormalizedUserName = $"{name.ToUpperInvariant()}-{Guid.NewGuid():N}",
+            Email = $"{Guid.NewGuid():N}@example.com",
+            DisplayName = name,
+            Role = "Student"
+        };
+
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+        return user.Id;
+    }
+
+    private sealed class TestHostEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = "Development";
+        public string ApplicationName { get; set; } = "CollegePortal.Tests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+}

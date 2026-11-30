@@ -45,6 +45,7 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
     public DbSet<Word404Word> Word404Words => Set<Word404Word>();
     public DbSet<Word404Round> Word404Rounds => Set<Word404Round>();
     public DbSet<Word404Guess> Word404Guesses => Set<Word404Guess>();
+    public DbSet<KnowledgeFile> KnowledgeFiles => Set<KnowledgeFile>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -428,6 +429,23 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
                 .WithMany()
                 .HasForeignKey(e => e.ChatId)
                 .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Uploader)
+                .WithMany()
+                .HasForeignKey(e => e.UploaderId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<KnowledgeFile>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.GroupKey).HasMaxLength(20);
+            entity.Property(e => e.Category).HasConversion<int>();
+            entity.Property(e => e.FileName).HasMaxLength(200);
+            entity.Property(e => e.ContentType).HasMaxLength(120);
+            entity.Property(e => e.StorageKey).HasMaxLength(300);
+            // Listing one tab sorted by date, and the per-user daily quota.
+            entity.HasIndex(e => new { e.GroupKey, e.CreatedAt });
+            entity.HasIndex(e => new { e.UploaderId, e.CreatedAt });
             entity.HasOne(e => e.Uploader)
                 .WithMany()
                 .HasForeignKey(e => e.UploaderId)

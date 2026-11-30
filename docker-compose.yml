@@ -60,10 +60,12 @@ services:
       PushServiceClient__Subject: ${PUSH_VAPID_SUBJECT:-mailto:admin@example.com}
       DataProtection__KeysPath: /keys
       Chat__FilesRoot: /data/chat-files
+      Knowledge__FilesRoot: /data/knowledge-files
       Referrals__RewardsRoot: /data/rewards
       Database__AutoMigrate: "true"
     volumes:
       - chatfiles:/data/chat-files
+      - knowledgefiles:/data/knowledge-files
       - rewardfiles:/data/rewards
       - dpkeys:/keys
     depends_on:
@@ -129,6 +131,7 @@ services:
 volumes:
   pgdata:
   chatfiles:
+  knowledgefiles:
   rewardfiles:
   dpkeys:
   caddy_data:
