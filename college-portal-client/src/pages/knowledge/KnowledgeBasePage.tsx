@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { knowledgeApi } from '../../services/api';
+import { holdAppUpdate } from '../../services/appVersion';
 import { formatFileSize } from '../../utils/file';
 import { formatMoscowDate } from '../../utils/datetime';
 import { notifyFailure, notifySuccess, extractErrorMessage } from '../../utils/notify';
@@ -362,6 +363,9 @@ export function KnowledgeBasePage() {
       return;
     }
 
+    // Фоновое обновление приложения не должно прервать большую загрузку,
+    // даже если пользователь уйдёт на другую вкладку.
+    const releaseUpdate = holdAppUpdate();
     setUploading(true);
     setUploadProgress(0);
     try {
@@ -382,6 +386,7 @@ export function KnowledgeBasePage() {
     } catch (err) {
       notifyFailure(err, extractErrorMessage(err, 'Не удалось загрузить файл'));
     } finally {
+      releaseUpdate();
       setUploading(false);
       setUploadProgress(null);
       if (fileInputRef.current) fileInputRef.current.value = '';

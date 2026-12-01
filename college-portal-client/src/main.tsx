@@ -12,10 +12,17 @@ document.documentElement.classList.add('dark')
 printRecruitingCat()
 
 // Регистрируем service worker: без него браузер не предложит установку PWA.
-registerSW({ immediate: true })
+//
+// `onNeedReload` обязателен, даже пустой. Сборка идёт в режиме `autoUpdate`, и
+// без этого колбэка workbox-window сам делает `window.location.reload()`, как
+// только активируется воркер новой сборки — то есть страница мигает в тот
+// момент, когда её читают (а воркер с `skipWaiting` активируется сразу после
+// любого деплоя). Глушим автоматику: `startAppVersionWatcher` применит
+// обновление сам и только на скрытой вкладке.
+registerSW({ immediate: true, onNeedReload: () => {} })
 
-// Даже давно открытая вкладка подхватывает новый деплой: при расхождении
-// версий клиент чистит кеш service worker'а и перезагружается.
+// Даже давно открытая вкладка подхватывает новый деплой, но перезагружается
+// лишь когда пользователь ушёл на другую вкладку — без мигания на глазах.
 startAppVersionWatcher()
 
 createRoot(document.getElementById('root')!).render(
