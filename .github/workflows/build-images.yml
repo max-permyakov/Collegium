@@ -38,7 +38,9 @@ jobs:
             dockerfile: college-portal-client/Dockerfile
             # Single-line on purpose: a block scalar (`|`) appends a trailing
             # newline, which silently becomes part of the arg value.
-            build_args: VITE_API_URL=/api
+            # APP_VERSION ties /version.json to the commit so clients can spot
+            # a new deploy and drop their cached UI.
+            build_args: VITE_API_URL=/api APP_VERSION=${{ github.sha }}
 
     steps:
       - uses: actions/checkout@v4

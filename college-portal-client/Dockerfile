@@ -24,6 +24,12 @@ COPY . .
 # so the default base path is "/api".
 ARG VITE_API_URL=/api
 ENV VITE_API_URL=$VITE_API_URL
+
+# Unique build id for /version.json. Clients compare it with their embedded
+# version and hard-refresh when a new deploy is detected. A commit SHA keeps
+# it deterministic in CI; empty falls back to a build timestamp.
+ARG APP_VERSION=""
+ENV APP_VERSION=$APP_VERSION
 RUN npm run build
 
 # ---- Runtime stage ----
