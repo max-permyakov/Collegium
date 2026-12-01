@@ -25,6 +25,14 @@ COPY . .
 ARG VITE_API_URL=/api
 ENV VITE_API_URL=$VITE_API_URL
 
+# A malformed value (e.g. several build args merged into one) silently makes
+# every API request in the bundle invalid and ships an app stuck on /welcome.
+# Fail loudly at build time instead.
+RUN if printf '%s' "$VITE_API_URL" | grep -q '[[:space:]]'; then \
+      echo "VITE_API_URL must not contain whitespace: '$VITE_API_URL'" >&2; \
+      exit 1; \
+    fi
+
 # Unique build id for /version.json. Clients compare it with their embedded
 # version and hard-refresh when a new deploy is detected. A commit SHA keeps
 # it deterministic in CI; empty falls back to a build timestamp.

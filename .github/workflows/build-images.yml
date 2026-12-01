@@ -36,11 +36,14 @@ jobs:
             # `file` is resolved relative to the workspace root, NOT to
             # `context` (verified with buildx), so the full path is needed.
             dockerfile: college-portal-client/Dockerfile
-            # Single-line on purpose: a block scalar (`|`) appends a trailing
-            # newline, which silently becomes part of the arg value.
-            # APP_VERSION ties /version.json to the commit so clients can spot
-            # a new deploy and drop their cached UI.
-            build_args: VITE_API_URL=/api APP_VERSION=${{ github.sha }}
+            # `build-args` is a newline-separated list. Two args on one line are
+            # merged into a single value ("/api APP_VERSION=...") and silently
+            # break every API call in the bundle, so keep one arg per line.
+            # `|-` strips the trailing newline that would otherwise become part
+            # of the last value.
+            build_args: |-
+              VITE_API_URL=/api
+              APP_VERSION=${{ github.sha }}
 
     steps:
       - uses: actions/checkout@v4
