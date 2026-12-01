@@ -30,8 +30,16 @@ public record CollegeTeacherDto(
     string? Email,
     string? PhotoUrl,
     string[] Disciplines,
-    DateTime UpdatedAt
+    DateTime UpdatedAt,
+    double? Rating,
+    int ReviewCount
 );
+
+public record TeacherReviewDto(
+    Guid Id, string? AuthorName, int Rating, string Text, bool IsAnonymous, DateTime UpdatedAt);
+
+public record TeacherReviewsDto(
+    IReadOnlyList<TeacherReviewDto> Items, bool HasMore, TeacherReviewDto? MyReview);
 
 public record CollegeInfoActionResult(
     bool Success,

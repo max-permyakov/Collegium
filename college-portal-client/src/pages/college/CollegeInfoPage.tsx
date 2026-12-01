@@ -14,6 +14,7 @@ import type { CollegeCatalog, CollegeFreeAudiences } from '../../types';
 import { FunLoader } from '../../components/ambient/FunLoader';
 import { COLLEGE } from '../../components/ambient/loadPhrases';
 import { formatMoscowDate, formatMoscowDateTime } from '../../utils/datetime';
+import { TeacherReviewsModal, TeacherStars } from './TeacherReviewsModal';
 
 type SearchType = 'group' | 'teacher' | 'audience';
 type Tab = 'schedule' | 'teachers' | 'groups' | 'audiences' | 'free';
@@ -44,6 +45,7 @@ export function CollegeInfoPage() {
   const [searchError, setSearchError] = useState('');
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [teacherFilter, setTeacherFilter] = useState('');
+  const [reviewTeacherId, setReviewTeacherId] = useState<string | null>(null);
   const [groupFilter, setGroupFilter] = useState('');
   const [audienceFilter, setAudienceFilter] = useState('');
   const [freeDate, setFreeDate] = useState('');
@@ -59,6 +61,7 @@ export function CollegeInfoPage() {
     queryKey: ['college-teachers'],
     queryFn: async () => (await collegeInfoApi.getTeachers()).data,
   });
+  const reviewTeacher = teachers?.find((teacher) => teacher.id === reviewTeacherId);
 
   const {
     data: freeAudiences,
@@ -339,6 +342,14 @@ export function CollegeInfoPage() {
                         </a>
                       )}
                     </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-dark-border pt-3">
+                      <TeacherStars rating={teacher.rating} />
+                      <Button size="sm" variant="secondary"
+                        aria-label={`Отзывы о преподавателе ${teacher.fullName} (${teacher.reviewCount})`}
+                        onClick={() => setReviewTeacherId(teacher.id)}>
+                        Отзывы ({teacher.reviewCount})
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
               ))}
@@ -352,6 +363,7 @@ export function CollegeInfoPage() {
           <p className="text-xs text-dark-textMuted">
             Список взят с официального сайта колледжа. Набор дисциплин определяется по расписанию kkepik.
           </p>
+          {reviewTeacher && <TeacherReviewsModal key={reviewTeacher.id} teacher={reviewTeacher} onClose={() => setReviewTeacherId(null)} />}
         </>
       )}
 

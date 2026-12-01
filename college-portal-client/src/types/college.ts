@@ -40,4 +40,21 @@ export interface CollegeTeacher {
   photoUrl?: string | null;
   disciplines: string[];
   updatedAt: string;
+  rating: number | null;
+  reviewCount: number;
+}
+
+export interface TeacherReview {
+  id: string;
+  authorName: string | null;
+  rating: number;
+  text: string;
+  isAnonymous: boolean;
+  updatedAt: string;
+}
+
+export interface TeacherReviews {
+  items: TeacherReview[];
+  hasMore: boolean;
+  myReview: TeacherReview | null;
 }

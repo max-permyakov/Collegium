@@ -1490,6 +1490,47 @@ namespace CollegePortal.Infrastructure.Migrations
                     b.ToTable("StudyGroups");
                 });
 
+            modelBuilder.Entity("CollegePortal.Domain.Entities.TeacherReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsAnonymous")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TeacherId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(1500)
+                        .HasColumnType("character varying(1500)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorId");
+
+                    b.HasIndex("TeacherId", "AuthorId")
+                        .IsUnique();
+
+                    b.HasIndex("TeacherId", "UpdatedAt", "Id");
+
+                    b.ToTable("TeacherReviews", t =>
+                        {
+                            t.HasCheckConstraint("CK_TeacherReviews_Rating", "\"Rating\" BETWEEN 1 AND 5");
+                        });
+                });
+
             modelBuilder.Entity("CollegePortal.Domain.Entities.UserAchievement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2230,6 +2271,25 @@ namespace CollegePortal.Infrastructure.Migrations
                     b.Navigation("StudyGroup");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.TeacherReview", b =>
+                {
+                    b.HasOne("CollegePortal.Domain.Entities.ApplicationUser", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CollegePortal.Domain.Entities.CollegeTeacher", "Teacher")
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+
+                    b.Navigation("Teacher");
                 });
 
             modelBuilder.Entity("CollegePortal.Domain.Entities.UserAchievement", b =>

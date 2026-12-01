@@ -1,5 +1,6 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import type { MarketCategory, MarketListing, MarketPageResult, MarketReviews } from '../types/market';
+import type { TeacherReviews } from '../types/college';
 import type { LoginRequest, ScheduleDay, WeekScheduleResponse, KkepikScheduleResponse, GradesResponse, PerformanceResponse, AnnouncementListItem, Announcement, CreateAnnouncementDto, UpdateAnnouncementDto, NewsCommentDto, AchievementDto, AssignmentListItem, Assignment, CreateAssignmentDto, UpdateAssignmentDto, User, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, PublicProfileDto, ClubListDto, ClubDetailDto, ClubMessageDto, CreateClubDto, UpdateClubDto, ClubSearchResultDto, CollegeCatalog, CollegeFreeAudiences, CollegeScheduleSearchResult, CollegeTeacher, CollegeMapDto, BuildingDto, DisciplineDto, MapSearchResultDto, AuditoriumDto, CreateBuildingDto, UpdateBuildingDto, CreateAuditoriumDto, UpdateAuditoriumDto, Permission, AdminPermissionsDto, GroupRating, RatingParticipation, GameLeaderboard, GameScoreSubmission, AppNotification, AppNotificationType, NotificationPreference, ChatDto, ChatListItemDto, ChatMessageDto, ChatPresenceDto, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatAttachmentKind, DiaryCredentialsDto, ReferralSummaryDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, ChatBackgroundDto, SetChatBackgroundRequest, ChatBackgroundResultDto, AppAppearanceDto, SetAppAppearanceRequest, AppAppearanceResultDto, AdminReferralDashboardDto, AdminGrantCoinsResultDto, Word404StateDto, Word404LeaderboardDto, Word404WordDto, CreateWord404WordDto, UpdateWord404WordDto, Word404AdminStatsDto, KnowledgeFileCategory, KnowledgeOverviewDto, KnowledgeFilesResponseDto, KnowledgeUploadResultDto, KnowledgeFoldersResponseDto, KnowledgeFolderResultDto } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5221/api';
@@ -336,6 +337,11 @@ export const collegeInfoApi = {
       params: refresh ? { refresh: true } : undefined,
       timeout: refresh ? 60000 : undefined,
     }),
+  getTeacherReviews: (teacherId: string, page: number, signal: AbortSignal) =>
+    api.get<TeacherReviews>(`/college-info/teachers/${teacherId}/reviews`, { params: { page }, signal }),
+  saveTeacherReview: (teacherId: string, review: { rating: number; text: string; isAnonymous: boolean }) =>
+    api.put(`/college-info/teachers/${teacherId}/reviews/me`, review),
+  removeTeacherReview: (teacherId: string) => api.delete(`/college-info/teachers/${teacherId}/reviews/me`),
   getFreeAudiences: (date?: string) =>
     api.get<CollegeFreeAudiences>('/college-info/free-audiences', {
       params: date ? { date } : undefined,

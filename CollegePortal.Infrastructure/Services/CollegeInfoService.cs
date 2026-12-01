@@ -141,6 +141,11 @@ public class CollegeInfoService : ICollegeInfoService
         }
 
         var disciplinesByName = await BuildTeacherDisciplinesAsync(ct);
+        var ratings = await _dbContext.TeacherReviews
+            .Where(review => review.Author.IsActive)
+            .GroupBy(review => review.TeacherId)
+            .Select(group => new { TeacherId = group.Key, Rating = group.Average(review => review.Rating), Count = group.Count() })
+            .ToDictionaryAsync(group => group.TeacherId, ct);
 
         return rows.Select(t =>
         {
@@ -151,6 +156,7 @@ public class CollegeInfoService : ICollegeInfoService
                 teacherDisciplines = byName.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
             }
 
+            var rating = ratings.GetValueOrDefault(t.Id);
             return new CollegeTeacherDto(
                 t.Id,
                 t.FullName,
@@ -160,7 +166,9 @@ public class CollegeInfoService : ICollegeInfoService
                 string.IsNullOrWhiteSpace(t.Email) ? null : t.Email,
                 t.PhotoUrl,
                 teacherDisciplines,
-                t.UpdatedAt
+                t.UpdatedAt,
+                rating?.Rating,
+                rating?.Count ?? 0
             );
         }).ToArray();
     }

@@ -23,6 +23,7 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
     public DbSet<ClubMember> ClubMembers => Set<ClubMember>();
     public DbSet<ClubMessage> ClubMessages => Set<ClubMessage>();
     public DbSet<CollegeTeacher> CollegeTeachers => Set<CollegeTeacher>();
+    public DbSet<TeacherReview> TeacherReviews => Set<TeacherReview>();
     public DbSet<CollegeFreeAudienceSnapshot> CollegeFreeAudienceSnapshots => Set<CollegeFreeAudienceSnapshot>();
     public DbSet<Building> Buildings => Set<Building>();
     public DbSet<Auditorium> Auditoriums => Set<Auditorium>();
@@ -54,6 +55,14 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        builder.Entity<TeacherReview>(entity =>
+        {
+            entity.Property(e => e.Text).HasMaxLength(1500);
+            entity.HasIndex(e => new { e.TeacherId, e.AuthorId }).IsUnique();
+            entity.HasIndex(e => new { e.TeacherId, e.UpdatedAt, e.Id });
+            entity.ToTable(table => table.HasCheckConstraint("CK_TeacherReviews_Rating", "\"Rating\" BETWEEN 1 AND 5"));
+        });
 
         builder.Entity<MarketListing>(entity =>
         {

@@ -187,6 +187,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IKnowledgeFileStore, KnowledgeFileStore>();
         services.AddScoped<IKnowledgeService, KnowledgeService>();
         services.AddScoped<IMarketService, MarketService>();
+        services.AddScoped<ITeacherReviewService, TeacherReviewService>();
 
         services.AddHttpClient<IDiaryApiClient, DiaryApiClient>((sp, client) =>
         {
