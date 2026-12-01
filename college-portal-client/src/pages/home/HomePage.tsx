@@ -222,27 +222,36 @@ export function HomePage() {
           : gradesApi.getPerformance(),
       ]);
 
-      let days: ScheduleDay[] = [];
-      let weekStart = weekStartStr;
+      // Неделя всегда отсчитывается от клиентского понедельника: сервер отдаёт
+      // `startDate` со временем ("2026-11-30T00:00:00"), и сравнение с ним в
+      // эффекте ниже запускало лишнюю догрузку уже загруженной недели — карточка
+      // расписания на мгновение уходила в «Загрузка расписания…».
+      const weekStart = weekStartStr;
+      let days: ScheduleDay[] | undefined;
       if (scheduleRes.status === 'fulfilled' && scheduleRes.value.data?.days) {
         days = scheduleRes.value.data.days;
-        weekStart = scheduleRes.value.data.startDate ?? weekStartStr;
         weekCacheRef.current.set(weekStart, days);
       }
 
-      const todayDay = days.find(d => d.date === todayISO || d.date.slice(0, 10) === todayISO);
-      const todayAll = todayDay?.lessons ?? [];
+      const todayDay = days?.find(d => d.date === todayISO || d.date.slice(0, 10) === todayISO);
 
-      const nextData: DashboardData = {
-        todayAll,
-        days,
-        weekStart,
-        performance: perfRes.status === 'fulfilled' ? perfRes.value.data : null,
-        news: newsRes.status === 'fulfilled' ? newsRes.value.data?.slice(0, 3) : [],
-        assignments: assignmentsRes.status === 'fulfilled' ? assignmentsRes.value.data?.slice(0, 3) : [],
-      };
-      pageCache.set(cacheKey, nextData);
-      setDashboardData(nextData);
+      setDashboardData(prev => {
+        // Фоновое обновление дашборда (например, после перечитывания сессии)
+        // не должно перебивать неделю, которую пользователь сейчас листает:
+        // расписание подменяем, только когда показана текущая неделя.
+        const keepsLoadedWeek = !!days && (!prev.weekStart || prev.weekStart === weekStart);
+        const next: DashboardData = {
+          todayAll: days ? todayDay?.lessons ?? [] : prev.todayAll,
+          // Неудачный запрос не должен обнулять уже показанное расписание.
+          days: keepsLoadedWeek ? days : prev.days,
+          weekStart: keepsLoadedWeek ? weekStart : prev.weekStart,
+          performance: perfRes.status === 'fulfilled' ? perfRes.value.data : null,
+          news: newsRes.status === 'fulfilled' ? newsRes.value.data?.slice(0, 3) : [],
+          assignments: assignmentsRes.status === 'fulfilled' ? assignmentsRes.value.data?.slice(0, 3) : [],
+        };
+        pageCache.set(cacheKey, next);
+        return next;
+      });
     } catch (err) {
       console.error('Failed to load dashboard:', err);
     } finally {
@@ -254,11 +263,17 @@ export function HomePage() {
     loadDashboard();
   }, [user]);
 
-  /** Догружает неделю, если выбранный день в неё не попал. */
-  const loadWeek = async (weekStart: string) => {
+  /**
+   * Догружает неделю, если выбранный день в неё не попал.
+   *
+   * `showLoader` включается только для явных действий пользователя. Фоновая
+   * догрузка не должна менять вид карточки: уже показанные пары остаются на
+   * месте, иначе расписание мигает «Загрузкой» само по себе.
+   */
+  const loadWeek = async (weekStart: string, options?: { showLoader?: boolean }) => {
     if (weekRequestRef.current === weekStart) return;
     weekRequestRef.current = weekStart;
-    setScheduleLoading(true);
+    if (options?.showLoader) setScheduleLoading(true);
     setScheduleError(null);
 
     try {
@@ -277,7 +292,7 @@ export function HomePage() {
       setScheduleError('Не удалось загрузить расписание');
     } finally {
       weekRequestRef.current = null;
-      setScheduleLoading(false);
+      if (options?.showLoader) setScheduleLoading(false);
     }
   };
 
@@ -316,6 +331,11 @@ export function HomePage() {
     d => d.date === selectedISO || d.date.slice(0, 10) === selectedISO,
   );
   const selectedLessons = selectedDay?.lessons ?? [];
+  const selectedWeekISO = weekStartOfISO(selectedISO);
+  // Дни выбранной недели уже загружены: только в этом случае карточка что-то
+  // показывает. Догрузка другой недели — единственный повод для плейсхолдера,
+  // фоновые обновления уже показанную неделю не трогают.
+  const weekReady = dashboardData.weekStart === selectedWeekISO;
   const relativeLabel = relativeDayLabel(selectedISO, todayISO);
   const selectedDateLabel = formatMoscowDate(`${selectedISO}T12:00:00Z`, {
     day: 'numeric',
@@ -422,7 +442,7 @@ export function HomePage() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => void loadWeek(weekStartOfISO(selectedISO))}
+                  onClick={() => void loadWeek(selectedWeekISO, { showLoader: true })}
                   aria-label="Обновить расписание"
                   title="Обновить расписание"
                   loading={scheduleLoading}
@@ -441,20 +461,22 @@ export function HomePage() {
             </CardHeader>
 
             <CardContent>
-              {scheduleLoading ? (
-                <p className="py-8 text-center text-dark-textMuted">Загрузка расписания…</p>
-              ) : scheduleError ? (
-                <div className="py-8 text-center">
-                  <p className="text-dark-textMuted">{scheduleError}</p>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="mt-3"
-                    onClick={() => void loadWeek(weekStartOfISO(selectedISO))}
-                  >
-                    Повторить
-                  </Button>
-                </div>
+              {!weekReady ? (
+                scheduleError ? (
+                  <div className="py-8 text-center">
+                    <p className="text-dark-textMuted">{scheduleError}</p>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="mt-3"
+                      onClick={() => void loadWeek(selectedWeekISO, { showLoader: true })}
+                    >
+                      Повторить
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="py-8 text-center text-dark-textMuted">Загрузка расписания…</p>
+                )
               ) : selectedDay?.isHoliday ? (
                 <p className="py-8 text-center text-dark-textMuted">🎉 Выходной день</p>
               ) : selectedLessons.length > 0 ? (
