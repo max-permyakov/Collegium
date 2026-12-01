@@ -4,9 +4,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 
-// Каждая сборка получает уникальную версию. Клиент сравнивает её со значением
-// из /version.json: если они разошлись, приложение сбрасывает кеш service
-// worker'а и перезагружается (аналог Ctrl+F5, но без потери cookies).
+// Клиент и service worker получают одну версию сборки. Клиент сравнивает её
+// с /version.json и перезагружает страницу после активации нужного воркера.
 const buildVersion = process.env.APP_VERSION?.trim() || `${Date.now()}`
 
 /**

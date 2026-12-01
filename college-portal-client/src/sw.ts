@@ -15,18 +15,23 @@ precacheAndRoute(self.__WB_MANIFEST);
 // cleanupOutdatedCaches убирает записи прошлых сборок из precache.
 cleanupOutdatedCaches();
 
-self.addEventListener('install', () => {
-  void self.skipWaiting();
+self.addEventListener('install', (event: ExtendableEvent) => {
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', (event: ExtendableEvent) => {
   event.waitUntil(self.clients.claim());
 });
 
-// SPA-fallback: все навигационные запросы (кроме /api/) отдают index.html
+self.addEventListener('message', (event: ExtendableMessageEvent) => {
+  if (event.data?.type === 'GET_APP_VERSION')
+    event.ports[0]?.postMessage(__APP_VERSION__);
+});
+
+// API и метаданные версии всегда обслуживает сервер.
 const handler = createHandlerBoundToURL('/index.html');
 const navigationRoute = new NavigationRoute(handler, {
-  denylist: [/^\/api\//],
+  denylist: [/^\/api\//, /^\/version\.json(?:\?|$)/],
 });
 registerRoute(navigationRoute);
 

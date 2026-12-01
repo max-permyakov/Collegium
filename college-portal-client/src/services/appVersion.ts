@@ -1,310 +1,163 @@
-/**
- * Проверка актуальности фронтенда.
- *
- * Каждая сборка получает уникальную версию (`__APP_VERSION__`) и кладёт её же
- * в `/version.json`. Пока у пользователя открыта вкладка, клиент периодически
- * (и при возврате на вкладку) сверяет версии.
- *
- * Обновление применяется только когда вкладка скрыта. На видимой странице
- * клиент лишь запоминает новую версию и ждёт, пока пользователь переключится
- * на другую вкладку или приложение: тогда service worker забирает свежий
- * precache, а страница перезагружается в фоне. Вернувшись, пользователь сразу
- * видит новую версию — без мигания и без потери контекста на глазах.
- *
- * Это эквивалент Ctrl+F5 для оболочки приложения: `index.html` отдаётся с
- * `Cache-Control: no-cache`, имена бандлов захешированы, старые записи
- * precache вычищает `cleanupOutdatedCaches`. Cookies не затрагиваются —
- * HttpOnly-куки авторизации остаются, вход не сбрасывается.
- *
- * Важно: воркер не разрегистрируется. Push-подписка привязана к регистрации
- * service worker'а, и `unregister()` молча отключил бы уведомления.
- */
-
-const VERSION_URL = '/version.json';
 const CURRENT_VERSION = __APP_VERSION__;
-
-/** Как часто проверять версию в открытой вкладке. */
-const CHECK_INTERVAL_MS = 5 * 60 * 1000;
-/** Не чаще одного запроса за это время (focus + visibilitychange + online). */
-const MIN_GAP_MS = 30 * 1000;
-/** Сколько ждём, пока новый service worker возьмёт страницу под контроль. */
-const SW_UPDATE_TIMEOUT_MS = 15 * 1000;
-/**
- * Отметка «эту версию уже применили перезагрузкой в этой вкладке». Держим её до
- * тех пор, пока сервер не начнёт отдавать ту же версию: одна неудачная
- * перезагрузка не должна превращаться в перезагрузку каждые пару минут.
- */
+const INITIAL_DELAY_MS = 10_000;
+const CHECK_INTERVAL_MS = 5 * 60_000;
+const MIN_CHECK_GAP_MS = 30_000;
+const SW_ACTIVATION_TIMEOUT_MS = 15_000;
+const SW_VERSION_TIMEOUT_MS = 2_000;
+const RELOAD_COOLDOWN_MS = 2 * 60_000;
 const RELOAD_GUARD_KEY = 'kkep:reloaded-version';
 
 let lastCheckAt = 0;
 let checkPromise: Promise<void> | null = null;
 let started = false;
-/** Версия с сервера, которую ещё не применили: ждём, пока вкладку скроют. */
-let pendingVersion: string | null = null;
-let applying = false;
-/** Критичные операции (загрузка файла), во время которых reload недопустим. */
 let updateHolds = 0;
+let pendingWorker: ServiceWorker | null = null;
+let reloadRequested = false;
 
 async function readServerVersion(): Promise<string | null> {
   try {
-    const response = await fetch(`${VERSION_URL}?t=${Date.now()}`, {
+    const response = await fetch('/version.json', {
       cache: 'no-store',
       headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(SW_ACTIVATION_TIMEOUT_MS),
     });
     if (!response.ok) return null;
 
-    const payload = (await response.json()) as { version?: unknown };
-    const version = typeof payload?.version === 'string' ? payload.version.trim() : '';
-    return version || null;
+    const payload = (await response.json()) as { version?: unknown } | null;
+    return typeof payload?.version === 'string' ? payload.version.trim() || null : null;
   } catch {
-    // Офлайн или старый деплой без version.json — просто ждём следующей проверки.
     return null;
   }
 }
 
-function wasJustReloadedFor(version: string): boolean {
+function waitForControl(serviceWorkers: ServiceWorkerContainer, worker: ServiceWorker): Promise<boolean> {
+  return new Promise((resolve) => {
+    const finish = (controlled: boolean) => {
+      window.clearTimeout(timer);
+      serviceWorkers.removeEventListener('controllerchange', check);
+      worker.removeEventListener('statechange', check);
+      resolve(controlled);
+    };
+    const check = () => {
+      if (worker.state === 'redundant') finish(false);
+      else if (worker.state === 'activated' && serviceWorkers.controller === worker) finish(true);
+    };
+    const timer = window.setTimeout(() => finish(false), SW_ACTIVATION_TIMEOUT_MS);
+    serviceWorkers.addEventListener('controllerchange', check);
+    worker.addEventListener('statechange', check);
+    check();
+  });
+}
+
+function readWorkerVersion(worker: ServiceWorker): Promise<unknown> {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const finish = (version: unknown) => {
+      window.clearTimeout(timer);
+      channel.port1.close();
+      resolve(version);
+    };
+    const timer = window.setTimeout(() => finish(null), SW_VERSION_TIMEOUT_MS);
+    channel.port1.onmessage = (event) => finish(event.data);
+    try {
+      worker.postMessage({ type: 'GET_APP_VERSION' }, [channel.port2]);
+    } catch {
+      channel.port2.close();
+      finish(null);
+    }
+  });
+}
+
+async function updateWorker(version: string): Promise<ServiceWorker | null> {
+  if (!('serviceWorker' in navigator)) return null;
+
+  const serviceWorkers = navigator.serviceWorker;
   try {
-    const raw = sessionStorage.getItem(RELOAD_GUARD_KEY);
-    if (!raw) return false;
-    const parsed = JSON.parse(raw) as { version?: unknown };
-    return parsed.version === version;
+    const registration = await serviceWorkers.getRegistration();
+    if (!registration) return null;
+
+    await registration.update();
+    // Воркер мог успеть активироваться к моменту, когда update() завершился.
+    const worker = registration.installing ?? registration.waiting ?? registration.active;
+    if (!worker || !(await waitForControl(serviceWorkers, worker))) return null;
+
+    // Подтверждение версии отличает готовый precache от обновления одного version.json.
+    return (await readWorkerVersion(worker)) === version ? worker : null;
   } catch {
+    return null;
+  }
+}
+
+function recordReload(): boolean {
+  try {
+    const now = Date.now();
+    const raw = sessionStorage.getItem(RELOAD_GUARD_KEY);
+    const lastReload = raw ? (JSON.parse(raw) as { at?: unknown } | null)?.at : null;
+    if (typeof lastReload === 'number' && now - lastReload < RELOAD_COOLDOWN_MS) return false;
+    sessionStorage.setItem(RELOAD_GUARD_KEY, JSON.stringify({ at: now }));
+    return true;
+  } catch {
+    // Без отметки нельзя ограничить частоту перезагрузок между навигациями.
     return false;
   }
 }
 
-function rememberReload(version: string): void {
-  try {
-    sessionStorage.setItem(RELOAD_GUARD_KEY, JSON.stringify({ version, at: Date.now() }));
-  } catch {
-    // Приватный режим может запрещать storage — перезагрузка всё равно нужна.
-  }
-}
+function reloadIfReady(): void {
+  if (reloadRequested || updateHolds > 0 || !navigator.onLine || !pendingWorker) return;
+  if (navigator.serviceWorker.controller !== pendingWorker || !recordReload()) return;
 
-function clearReloadGuard(): void {
-  try {
-    sessionStorage.removeItem(RELOAD_GUARD_KEY);
-  } catch {
-    // ignore
-  }
-}
-
-/** Убирает осиротевшие кеши, когда service worker'а ещё нет. */
-async function clearCacheStorage(): Promise<void> {
-  if (typeof caches === 'undefined') return;
-  try {
-    const keys = await caches.keys();
-    await Promise.all(keys.map((key) => caches.delete(key)));
-  } catch {
-    // ignore
-  }
-}
-
-function waitForControllerChange(timeoutMs: number): Promise<boolean> {
-  if (!('serviceWorker' in navigator)) return Promise.resolve(false);
-
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (changed: boolean) => {
-      if (settled) return;
-      settled = true;
-      navigator.serviceWorker.removeEventListener('controllerchange', onChange);
-      window.clearTimeout(timer);
-      resolve(changed);
-    };
-    const onChange = () => finish(true);
-    const timer = window.setTimeout(() => finish(false), timeoutMs);
-
-    navigator.serviceWorker.addEventListener('controllerchange', onChange);
-  });
-}
-
-/** Ждёт, пока устанавливаемый воркер дойдёт до состояния `activated`. */
-function waitForWorkerActivation(worker: ServiceWorker, timeoutMs: number): Promise<boolean> {
-  if (worker.state === 'activated') return Promise.resolve(true);
-
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (activated: boolean) => {
-      if (settled) return;
-      settled = true;
-      worker.removeEventListener('statechange', onState);
-      window.clearTimeout(timer);
-      resolve(activated);
-    };
-    const onState = () => {
-      if (worker.state === 'activated') finish(true);
-      else if (worker.state === 'redundant') finish(false);
-    };
-    const timer = window.setTimeout(() => finish(false), timeoutMs);
-    worker.addEventListener('statechange', onState);
-  });
-}
-
-/**
- * Обновляет service worker и перезагружает страницу.
- *
- * Вызывается только при скрытой вкладке: перезагрузка происходит в фоне, пока
- * пользователь работает в другом месте. Возвращает `false`, если обновление
- * не удалось применить (сеть, установка не успела) — тогда попробуем позже.
- */
-async function performUpdate(): Promise<boolean> {
-  // Без контролирующего воркера страница пришла из сети — можно смело чистить
-  // кеш и перезагружаться. Регистрации нет, значит и push-подписки нет.
-  if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
-    await clearCacheStorage();
-    window.location.reload();
-    return true;
-  }
-
-  const registration = await navigator.serviceWorker.getRegistration().catch(() => null);
-  if (!registration) {
-    await clearCacheStorage();
-    window.location.reload();
-    return true;
-  }
-
-  // Обновление регистрации не трогает push-подписку: она привязана к самой
-  // регистрации, а не к конкретному воркеру.
-  const updated = await registration.update().then(
-    () => true,
-    () => false,
-  );
-  if (!updated) return false; // сеть/сервер недоступны — попробуем позже
-
-  // Воркер сам вызывает `skipWaiting`, поэтому ждём именно активации: пока в
-  // precache лежит старая оболочка, перезагрузка покажет прежнюю версию.
-  const installing = registration.installing;
-  if (installing) {
-    if (!(await waitForWorkerActivation(installing, SW_UPDATE_TIMEOUT_MS))) return false;
-    window.location.reload();
-    return true;
-  }
-
-  const waiting = registration.waiting;
-  if (waiting) {
-    const controllerChange = waitForControllerChange(SW_UPDATE_TIMEOUT_MS);
-    waiting.postMessage({ type: 'SKIP_WAITING' });
-    if (!(await controllerChange)) return false;
-    window.location.reload();
-    return true;
-  }
-
-  // Нового воркера нет: он уже обновился и активировался раньше (своё
-  // `skipWaiting` + `clients.claim()`), свежий precache на месте. Расхождение
-  // осталось только у загруженной оболочки — достаточно перезагрузки.
+  reloadRequested = true;
   window.location.reload();
-  return true;
 }
 
-/**
- * Применяет отложенное обновление. Работает только при скрытой вкладке и
- * только если не идёт критичная операция — так пользователь не увидит ни
- * перезагрузки, ни мигания контента.
- */
-async function applyPendingUpdate(): Promise<void> {
-  if (!pendingVersion || applying) return;
-  if (document.visibilityState !== 'hidden') return;
-  if (updateHolds > 0) return;
-  if (!navigator.onLine) return;
-  if (wasJustReloadedFor(pendingVersion)) return;
-
-  applying = true;
-  const version = pendingVersion;
-  try {
-    rememberReload(version);
-    const applied = await performUpdate();
-    // Не удалось (сеть/установка) — снимаем защиту, чтобы повторить при
-    // следующем скрытии вкладки, а не ждать отметки о перезагрузке.
-    if (!applied) clearReloadGuard();
-  } finally {
-    applying = false;
-  }
-}
-
-/**
- * Одна проверка версии. Безопасно вызывать сколько угодно раз: параллельные
- * вызовы переиспользуют один запрос. Видимую страницу не перезагружает —
- * обновление лишь ставится в очередь до следующего скрытия вкладки.
- */
-export async function checkForAppUpdate(): Promise<void> {
+function checkForAppUpdate(): Promise<void> {
   if (checkPromise) return checkPromise;
+  if (reloadRequested) return Promise.resolve();
 
   checkPromise = (async () => {
     lastCheckAt = Date.now();
+    pendingWorker = null;
+    const version = await readServerVersion();
+    if (!version || version === CURRENT_VERSION) return;
 
-    const serverVersion = await readServerVersion();
-    if (!serverVersion) return;
-
-    if (serverVersion === CURRENT_VERSION) {
-      pendingVersion = null;
-      clearReloadGuard();
-      return;
-    }
-
-    if (!navigator.onLine) return;
-    if (wasJustReloadedFor(serverVersion)) return;
-
-    pendingVersion = serverVersion;
-    await applyPendingUpdate();
+    pendingWorker = await updateWorker(version);
+    reloadIfReady();
   })().finally(() => {
     checkPromise = null;
   });
-
   return checkPromise;
 }
 
-/**
- * Придерживает фоновое обновление, пока идёт операция, которую нельзя
- * прерывать перезагрузкой (например, загрузка большого файла). Возвращает
- * функцию, снимающую блокировку.
- */
+/** Откладывает перезагрузку до завершения критичной операции. */
 export function holdAppUpdate(): () => void {
   updateHolds += 1;
   let released = false;
-
   return () => {
     if (released) return;
     released = true;
-    updateHolds = Math.max(0, updateHolds - 1);
-    // Если вкладка уже скрыта и версия ждёт — применим сразу.
-    void applyPendingUpdate();
+    updateHolds -= 1;
+    reloadIfReady();
   };
 }
 
-/**
- * Запускает фоновые проверки: сразу после старта, по таймеру и при возврате
- * пользователя на вкладку. Скрытие вкладки — момент, когда обновление можно
- * применить незаметно для пользователя.
- *
- * Возвращает функцию остановки наблюдателя.
- */
 export function startAppVersionWatcher(): () => void {
   if (started) return () => undefined;
   started = true;
 
+  let initialCheckPending = true;
   const checkThrottled = () => {
-    if (Date.now() - lastCheckAt < MIN_GAP_MS) return;
+    if (initialCheckPending || Date.now() - lastCheckAt < MIN_CHECK_GAP_MS) return;
     void checkForAppUpdate();
   };
-
   const onVisibilityChange = () => {
-    if (document.visibilityState === 'hidden') {
-      // Вкладку скрыли: заодно проверим версию и, если она новая, применим
-      // обновление прямо сейчас — перезагрузку пользователь не увидит.
-      void checkForAppUpdate();
-      return;
-    }
-    checkThrottled();
+    if (document.visibilityState === 'visible') checkThrottled();
   };
 
-  // Не мешаем первой отрисовке и загрузке данных.
-  const initialTimer = window.setTimeout(() => void checkForAppUpdate(), 10_000);
-
-  // В фоновой вкладке таймеры браузер замедляет, но проверка полезна: если
-  // деплой случился, пока вкладка скрыта, обновление применится сразу.
+  const initialTimer = window.setTimeout(() => {
+    initialCheckPending = false;
+    void checkForAppUpdate();
+  }, INITIAL_DELAY_MS);
   const intervalTimer = window.setInterval(() => void checkForAppUpdate(), CHECK_INTERVAL_MS);
-
   window.addEventListener('focus', checkThrottled);
   window.addEventListener('online', checkThrottled);
   document.addEventListener('visibilitychange', onVisibilityChange);
