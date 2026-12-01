@@ -120,6 +120,13 @@ const MENU_TILES: MenuTile[] = [
     tone: 'from-amber-500/20 to-orange-500/5',
   },
   {
+    to: '/market',
+    title: 'Маркет услуг',
+    hint: 'Учебная помощь от студентов',
+    icon: '🤝',
+    tone: 'from-orange-500/20 to-amber-500/5',
+  },
+  {
     to: '/chats',
     title: 'Чаты',
     hint: 'Сообщения и кружки',

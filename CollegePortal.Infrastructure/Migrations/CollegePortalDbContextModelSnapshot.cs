@@ -1070,6 +1070,109 @@ namespace CollegePortal.Infrastructure.Migrations
                     b.ToTable("KnowledgeFolders");
                 });
 
+            modelBuilder.Entity("CollegePortal.Domain.Entities.MarketListing", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Category")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(3000)
+                        .HasColumnType("character varying(3000)");
+
+                    b.Property<Guid>("SellerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TelegramUserName")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt", "Id");
+
+                    b.HasIndex("SellerId", "CreatedAt", "Id");
+
+                    b.ToTable("MarketListings");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.MarketPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("ListingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ListingId", "Position");
+
+                    b.ToTable("MarketPhotos");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.MarketReview", b =>
+                {
+                    b.Property<Guid>("SellerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(1500)
+                        .HasColumnType("character varying(1500)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("SellerId", "AuthorId");
+
+                    b.HasIndex("AuthorId");
+
+                    b.HasIndex("SellerId", "UpdatedAt", "AuthorId");
+
+                    b.ToTable("MarketReviews", t =>
+                        {
+                            t.HasCheckConstraint("CK_MarketReviews_OtherAuthor", "\"AuthorId\" <> \"SellerId\"");
+
+                            t.HasCheckConstraint("CK_MarketReviews_Rating", "\"Rating\" BETWEEN 1 AND 5");
+                        });
+                });
+
             modelBuilder.Entity("CollegePortal.Domain.Entities.NewsComment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1989,6 +2092,45 @@ namespace CollegePortal.Infrastructure.Migrations
                     b.Navigation("Creator");
                 });
 
+            modelBuilder.Entity("CollegePortal.Domain.Entities.MarketListing", b =>
+                {
+                    b.HasOne("CollegePortal.Domain.Entities.ApplicationUser", "Seller")
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Seller");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.MarketPhoto", b =>
+                {
+                    b.HasOne("CollegePortal.Domain.Entities.MarketListing", "Listing")
+                        .WithMany("Photos")
+                        .HasForeignKey("ListingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Listing");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.MarketReview", b =>
+                {
+                    b.HasOne("CollegePortal.Domain.Entities.ApplicationUser", "Author")
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CollegePortal.Domain.Entities.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Author");
+                });
+
             modelBuilder.Entity("CollegePortal.Domain.Entities.NewsComment", b =>
                 {
                     b.HasOne("CollegePortal.Domain.Entities.Announcement", "Announcement")
@@ -2242,6 +2384,11 @@ namespace CollegePortal.Infrastructure.Migrations
             modelBuilder.Entity("CollegePortal.Domain.Entities.KnowledgeFolder", b =>
                 {
                     b.Navigation("Files");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.MarketListing", b =>
+                {
+                    b.Navigation("Photos");
                 });
 
             modelBuilder.Entity("CollegePortal.Domain.Entities.StudyGroup", b =>

@@ -186,6 +186,7 @@ public static class ServiceCollectionExtensions
         services.Configure<KnowledgeStorageOptions>(configuration.GetSection("Knowledge"));
         services.AddSingleton<IKnowledgeFileStore, KnowledgeFileStore>();
         services.AddScoped<IKnowledgeService, KnowledgeService>();
+        services.AddScoped<IMarketService, MarketService>();
 
         services.AddHttpClient<IDiaryApiClient, DiaryApiClient>((sp, client) =>
         {

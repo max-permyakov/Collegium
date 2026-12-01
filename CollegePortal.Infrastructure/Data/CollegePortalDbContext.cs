@@ -47,10 +47,42 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
     public DbSet<Word404Guess> Word404Guesses => Set<Word404Guess>();
     public DbSet<KnowledgeFile> KnowledgeFiles => Set<KnowledgeFile>();
     public DbSet<KnowledgeFolder> KnowledgeFolders => Set<KnowledgeFolder>();
+    public DbSet<MarketListing> MarketListings => Set<MarketListing>();
+    public DbSet<MarketPhoto> MarketPhotos => Set<MarketPhoto>();
+    public DbSet<MarketReview> MarketReviews => Set<MarketReview>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        builder.Entity<MarketListing>(entity =>
+        {
+            entity.Property(e => e.Title).HasMaxLength(120);
+            entity.Property(e => e.Description).HasMaxLength(3000);
+            entity.Property(e => e.TelegramUserName).HasMaxLength(32);
+            entity.Property(e => e.Version).IsConcurrencyToken();
+            entity.HasIndex(e => new { e.CreatedAt, e.Id });
+            entity.HasIndex(e => new { e.SellerId, e.CreatedAt, e.Id });
+        });
+
+        builder.Entity<MarketPhoto>(entity =>
+        {
+            entity.Property(e => e.ContentType).HasMaxLength(20);
+            entity.HasIndex(e => new { e.ListingId, e.Position });
+        });
+
+        builder.Entity<MarketReview>(entity =>
+        {
+            entity.HasKey(e => new { e.SellerId, e.AuthorId });
+            entity.Property(e => e.Text).HasMaxLength(1500);
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(e => e.SellerId);
+            entity.HasIndex(e => new { e.SellerId, e.UpdatedAt, e.AuthorId });
+            entity.ToTable(table =>
+            {
+                table.HasCheckConstraint("CK_MarketReviews_Rating", "\"Rating\" BETWEEN 1 AND 5");
+                table.HasCheckConstraint("CK_MarketReviews_OtherAuthor", "\"AuthorId\" <> \"SellerId\"");
+            });
+        });
 
         builder.Entity<ApplicationUser>(entity =>
         {

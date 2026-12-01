@@ -134,6 +134,12 @@ const BookIcon = ({ className }: { className?: string }) => (
   </svg>
 );
 
+const MarketIcon = ({ className }: { className?: string }) => (
+  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14l1 13H4L5 8Zm4 2V6a3 3 0 0 1 6 0v4" />
+  </svg>
+);
+
 const navItems: NavItem[] = [
   { path: '/', label: 'Главная', icon: <HomeIcon className="w-5 h-5" />, roles: ['Student', 'Admin'] },
   { path: '/schedule', label: 'Расписание', icon: <CalendarIcon className="w-5 h-5" />, roles: ['Student', 'Admin'] },
@@ -141,6 +147,7 @@ const navItems: NavItem[] = [
   { path: '/assignments', label: 'Задания', icon: <ClipboardIcon className="w-5 h-5" />, roles: ['Student', 'Admin'] },
   { path: '/news', label: 'Новости', icon: <NewspaperIcon className="w-5 h-5" />, roles: ['Student', 'Admin'] },
   { path: '/knowledge', label: 'База знаний', icon: <BookIcon className="w-5 h-5" />, roles: ['Student', 'Admin'] },
+  { path: '/market', label: 'Маркет услуг', icon: <MarketIcon className="w-5 h-5" />, roles: ['Student', 'Admin'] },
   { path: '/chats', label: 'Чаты и кружки', icon: <ChatIcon className="w-5 h-5" />, roles: ['Student', 'Admin'] },
   { path: '/games', label: 'Игры', icon: <GamepadIcon className="w-5 h-5" />, roles: ['Student', 'Admin'] },
   { path: '/college-info', label: 'Колледж', icon: <InfoIcon className="w-5 h-5" />, roles: ['Student', 'Admin'] },

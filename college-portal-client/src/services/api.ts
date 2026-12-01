@@ -1,4 +1,5 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
+import type { MarketCategory, MarketListing, MarketPageResult, MarketReviews } from '../types/market';
 import type { LoginRequest, ScheduleDay, WeekScheduleResponse, KkepikScheduleResponse, GradesResponse, PerformanceResponse, AnnouncementListItem, Announcement, CreateAnnouncementDto, UpdateAnnouncementDto, NewsCommentDto, AchievementDto, AssignmentListItem, Assignment, CreateAssignmentDto, UpdateAssignmentDto, User, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, PublicProfileDto, ClubListDto, ClubDetailDto, ClubMessageDto, CreateClubDto, UpdateClubDto, ClubSearchResultDto, CollegeCatalog, CollegeFreeAudiences, CollegeScheduleSearchResult, CollegeTeacher, CollegeMapDto, BuildingDto, DisciplineDto, MapSearchResultDto, AuditoriumDto, CreateBuildingDto, UpdateBuildingDto, CreateAuditoriumDto, UpdateAuditoriumDto, Permission, AdminPermissionsDto, GroupRating, RatingParticipation, GameLeaderboard, GameScoreSubmission, AppNotification, AppNotificationType, NotificationPreference, ChatDto, ChatListItemDto, ChatMessageDto, ChatPresenceDto, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatAttachmentKind, DiaryCredentialsDto, ReferralSummaryDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, ChatBackgroundDto, SetChatBackgroundRequest, ChatBackgroundResultDto, AppAppearanceDto, SetAppAppearanceRequest, AppAppearanceResultDto, AdminReferralDashboardDto, AdminGrantCoinsResultDto, Word404StateDto, Word404LeaderboardDto, Word404WordDto, CreateWord404WordDto, UpdateWord404WordDto, Word404AdminStatsDto, KnowledgeFileCategory, KnowledgeOverviewDto, KnowledgeFilesResponseDto, KnowledgeUploadResultDto, KnowledgeFoldersResponseDto, KnowledgeFolderResultDto } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5221/api';
@@ -434,6 +435,25 @@ export const chatsApi = {
   unreadTotal: () => api.get<{ count: number }>('/chats/unread-total'),
   fileUrl: (messageId: number, download = false) =>
     `${API_BASE_URL}/chats/files/${messageId}${download ? '?download=1' : ''}`,
+};
+
+export const marketApi = {
+  list: (params: { mine: boolean; search: string; category?: MarketCategory; page: number }, signal: AbortSignal) =>
+    api.get<MarketPageResult<MarketListing>>('/market/listings', { params, signal }),
+  get: (id: string, signal: AbortSignal) => api.get<MarketListing>(`/market/listings/${id}`, { signal }),
+  save: (id: string | undefined, form: FormData) => {
+    const config = { headers: { 'Content-Type': 'multipart/form-data' } };
+    return id
+      ? api.put<{ id: string }>(`/market/listings/${id}`, form, config)
+      : api.post<{ id: string }>('/market/listings', form, config);
+  },
+  remove: (id: string) => api.delete(`/market/listings/${id}`),
+  photoUrl: (id: string, photoId: string) => `${API_BASE_URL}/market/listings/${id}/photos/${photoId}`,
+  reviews: (id: string, page: number, signal: AbortSignal) =>
+    api.get<MarketReviews>(`/market/listings/${id}/reviews`, { params: { page }, signal }),
+  saveReview: (id: string, rating: number, text: string) =>
+    api.put(`/market/listings/${id}/reviews/me`, { rating, text }),
+  removeReview: (id: string) => api.delete(`/market/listings/${id}/reviews/me`),
 };
 
 export const knowledgeApi = {

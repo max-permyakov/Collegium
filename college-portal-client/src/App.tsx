@@ -37,6 +37,9 @@ const loadCollegeInfoPage = () => import('./pages/college/CollegeInfoPage').then
 const loadCollegeMapPage = () => import('./pages/college/CollegeMapPage').then(m => ({ default: m.CollegeMapPage }));
 const loadGamesPage = () => import('./pages/games/GamesPage').then(m => ({ default: m.GamesPage }));
 const loadKnowledgeBasePage = () => import('./pages/knowledge/KnowledgeBasePage').then(m => ({ default: m.KnowledgeBasePage }));
+const MarketPage = lazy(() => import('./pages/market/MarketPage').then(m => ({ default: m.MarketPage })));
+const MarketListingPage = lazy(() => import('./pages/market/MarketListingPage').then(m => ({ default: m.MarketListingPage })));
+const MarketListingFormPage = lazy(() => import('./pages/market/MarketListingFormPage').then(m => ({ default: m.MarketListingFormPage })));
 const loadEscapeGamePage = () => import('./pages/games/escape/EscapeGamePage');
 const loadWord404Page = () => import('./pages/games/word404/Word404Page');
 
@@ -263,6 +266,10 @@ function AppRoutes() {
         <Route path="assignments" element={<AssignmentsPage />} />
         <Route path="news" element={<NewsPage />} />
         <Route path="knowledge" element={<KnowledgeBasePage />} />
+        <Route path="market" element={<MarketPage />} />
+        <Route path="market/new" element={<MarketListingFormPage />} />
+        <Route path="market/:listingId" element={<MarketListingPage />} />
+        <Route path="market/:listingId/edit" element={<MarketListingFormPage />} />
         <Route path="clubs" element={<ClubsPage />} />
         {/* Старый адрес кружка: чат кружка живёт внутри вкладки чатов. */}
         <Route path="clubs/:clubId" element={<ClubChatRedirect />} />
