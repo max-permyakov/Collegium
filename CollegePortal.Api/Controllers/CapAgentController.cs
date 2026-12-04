@@ -33,6 +33,16 @@ public class CapAgentController(CollegePortalDbContext db, IHttpClientFactory cl
         return Ok(turns);
     }
 
+    [HttpDelete]
+    [EnableRateLimiting("cap-agent")]
+    public async Task<IActionResult> ClearHistory(CancellationToken ct)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return Unauthorized();
+        await db.AgentTurns.Where(turn => turn.UserId == userId).ExecuteDeleteAsync(ct);
+        return NoContent();
+    }
+
     [HttpPost]
     [EnableRateLimiting("cap-agent")]
     [RequestSizeLimit(16000)]

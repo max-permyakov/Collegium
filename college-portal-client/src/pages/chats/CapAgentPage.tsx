@@ -21,7 +21,7 @@ function Conversation({ userId }: { userId: string }) {
   const end = useRef<HTMLDivElement>(null);
   const history = useQuery({
     queryKey,
-    queryFn: async () => (await api.get<Turn[]>('/chats/agent')).data,
+    queryFn: async ({ signal }) => (await api.get<Turn[]>('/chats/agent', { signal })).data,
   });
   const send = useMutation({
     mutationFn: async (question: Question) =>
@@ -32,6 +32,14 @@ function Conversation({ userId }: { userId: string }) {
       setDraft('');
     },
   });
+  const clearHistory = useMutation({
+    mutationFn: () => api.delete('/chats/agent'),
+    onSuccess: async () => {
+      await client.cancelQueries({ queryKey, exact: true });
+      client.setQueryData<Turn[]>(queryKey, []);
+      send.reset();
+    },
+  });
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'nearest' });
   }, [history.data, send.isPending]);
@@ -39,7 +47,8 @@ function Conversation({ userId }: { userId: string }) {
   function submit(e: FormEvent) {
     e.preventDefault();
     const text = draft.trim();
-    if (!text || send.isPending) return;
+    if (!text || send.isPending || clearHistory.isPending) return;
+    clearHistory.reset();
     const requestId = send.isError && send.variables?.text === text
       ? send.variables.requestId : crypto.randomUUID();
     send.mutate({ text, requestId });
@@ -51,7 +60,20 @@ function Conversation({ userId }: { userId: string }) {
         <Link to="/chats" aria-label="Назад к чатам" className="text-xl lg:hidden">←</Link>
         <span aria-hidden="true" className="text-2xl">🧢</span>
         <h1 className="font-semibold">Агент в кепке</h1>
+        {Boolean(history.data?.length) && <Button type="button" className="ml-auto" variant="ghost" size="sm"
+          disabled={send.isPending || clearHistory.isPending}
+          onClick={() => {
+            if (window.confirm('Удалить всю переписку с Агентом в кепке? Восстановить её не получится.'))
+              clearHistory.mutate();
+          }}>
+          {clearHistory.isPending ? 'Очищаем…' : 'Очистить историю'}
+        </Button>}
       </header>
+      {clearHistory.isError && <p role="alert" className="px-4 pt-2 text-sm text-red-400">
+        {isAxiosError(clearHistory.error) && clearHistory.error.response?.status === 429
+          ? 'Агент сейчас отвечает. Попробуй очистить историю чуть позже.'
+          : 'Не удалось очистить историю. Попробуй ещё раз.'}
+      </p>}
       <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
         {history.isLoading && <p role="status">Загрузка переписки…</p>}
         {history.isError && <button onClick={() => history.refetch()}>Загрузить переписку ещё раз</button>}
@@ -77,7 +99,7 @@ function Conversation({ userId }: { userId: string }) {
           <input aria-label="Сообщение агенту" placeholder="Сообщение агенту…" maxLength={600}
             className="min-w-0 flex-1 rounded-xl bg-dark-border/50 px-3" value={draft}
             disabled={send.isPending} onChange={e => setDraft(e.target.value)} />
-          <Button type="submit" disabled={!draft.trim() || send.isPending || !history.data}>Отправить</Button>
+          <Button type="submit" disabled={!draft.trim() || send.isPending || clearHistory.isPending || !history.data}>Отправить</Button>
         </div>
       </form>
     </section>
