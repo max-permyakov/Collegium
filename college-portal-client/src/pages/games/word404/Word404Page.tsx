@@ -360,7 +360,7 @@ export default function Word404Page() {
   const statusMessage = state?.status === 'solved'
     ? `🎉 Верно! Слово: ${state.answer} (${state.attemptsUsed}/${MAX_ATTEMPTS})`
     : state?.status === 'failed'
-    ? '😔 Не угадали. Попробуйте другое слово'
+    ? '😔 Не угадали. Слово перенесено в конец — попробуете его позже'
     : state?.status === 'empty'
     ? 'Слова закончились — сообщите админу 🙂'
     : null;

@@ -8,7 +8,7 @@ namespace CollegePortal.Api.Controllers;
 
 [ApiController]
 [Route("api/word404")]
-[Authorize(Policy = "GameParticipant")]
+[Authorize]
 public class Word404Controller : ControllerBase
 {
     private readonly IWord404Service _service;

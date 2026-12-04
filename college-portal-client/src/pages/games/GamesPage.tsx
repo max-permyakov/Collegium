@@ -21,6 +21,16 @@ export function GamesPage() {
           <p className="grow text-dark-textMuted">Угадайте слово за шесть попыток. Цвет букв поможет выбрать следующий ход.</p>
           <Link className="btn btn-primary" to="/games/word404">Открыть игру в слова</Link>
         </article>
+        <article className="card flex flex-col gap-3">
+          <div aria-hidden="true" className="c4-preview">
+            {[0, 1, 2, 3, 4, 5, 6, 7].map((slot) => (
+              <span key={slot} className={`c4-preview__coin ${slot === 3 || slot === 4 ? 'c4-preview__coin--red' : ''}`}>К</span>
+            ))}
+          </div>
+          <h2 className="text-xl font-semibold">4 в ряд</h2>
+          <p className="grow text-dark-textMuted">Соберите четыре КепкаCoin в ряд против бота, случайного соперника или друга.</p>
+          <Link className="btn btn-primary" to="/games/connect4">Открыть 4 в ряд</Link>
+        </article>
       </div>
     </div>
   );

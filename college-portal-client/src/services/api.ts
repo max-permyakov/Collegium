@@ -1,7 +1,7 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import type { MarketCategory, MarketListing, MarketPageResult, MarketReviews } from '../types/market';
 import type { TeacherReviews } from '../types/college';
-import type { LoginRequest, ScheduleDay, WeekScheduleResponse, KkepikScheduleResponse, GradesResponse, PerformanceResponse, AnnouncementListItem, Announcement, CreateAnnouncementDto, UpdateAnnouncementDto, NewsCommentDto, AchievementDto, AssignmentListItem, Assignment, CreateAssignmentDto, UpdateAssignmentDto, User, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, PublicProfileDto, ClubListDto, ClubDetailDto, ClubMessageDto, CreateClubDto, UpdateClubDto, ClubSearchResultDto, CollegeCatalog, CollegeFreeAudiences, CollegeScheduleSearchResult, CollegeTeacher, CollegeMapDto, BuildingDto, DisciplineDto, MapSearchResultDto, AuditoriumDto, CreateBuildingDto, UpdateBuildingDto, CreateAuditoriumDto, UpdateAuditoriumDto, Permission, AdminPermissionsDto, GroupRating, RatingParticipation, GameLeaderboard, GameScoreSubmission, AppNotification, AppNotificationType, NotificationPreference, ChatDto, ChatListItemDto, ChatMessageDto, ChatPresenceDto, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatAttachmentKind, DiaryCredentialsDto, ReferralSummaryDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, ChatBackgroundDto, SetChatBackgroundRequest, ChatBackgroundResultDto, AppAppearanceDto, SetAppAppearanceRequest, AppAppearanceResultDto, AdminReferralDashboardDto, AdminGrantCoinsResultDto, Word404StateDto, Word404LeaderboardDto, Word404WordDto, CreateWord404WordDto, UpdateWord404WordDto, Word404AdminStatsDto, KnowledgeFileCategory, KnowledgeOverviewDto, KnowledgeFilesResponseDto, KnowledgeUploadResultDto, KnowledgeFoldersResponseDto, KnowledgeFolderResultDto } from '../types';
+import type { LoginRequest, ScheduleDay, WeekScheduleResponse, KkepikScheduleResponse, GradesResponse, PerformanceResponse, AnnouncementListItem, Announcement, CreateAnnouncementDto, UpdateAnnouncementDto, NewsCommentDto, AchievementDto, AssignmentListItem, Assignment, CreateAssignmentDto, UpdateAssignmentDto, User, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, PublicProfileDto, ClubListDto, ClubDetailDto, ClubMessageDto, CreateClubDto, UpdateClubDto, ClubSearchResultDto, CollegeCatalog, CollegeFreeAudiences, CollegeScheduleSearchResult, CollegeTeacher, CollegeMapDto, BuildingDto, DisciplineDto, MapSearchResultDto, AuditoriumDto, CreateBuildingDto, UpdateBuildingDto, CreateAuditoriumDto, UpdateAuditoriumDto, Permission, AdminPermissionsDto, GroupRating, RatingParticipation, GameLeaderboard, GameScoreSubmission, AppNotification, AppNotificationType, NotificationPreference, ChatDto, ChatListItemDto, ChatMessageDto, ChatPresenceDto, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatAttachmentKind, DiaryCredentialsDto, ReferralSummaryDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, ChatBackgroundDto, SetChatBackgroundRequest, ChatBackgroundResultDto, AppAppearanceDto, SetAppAppearanceRequest, AppAppearanceResultDto, AdminReferralDashboardDto, AdminGrantCoinsResultDto, Word404StateDto, Word404LeaderboardDto, Word404WordDto, CreateWord404WordDto, UpdateWord404WordDto, Word404AdminStatsDto, Connect4GameStateDto, Connect4LobbyDto, Connect4QueueStateDto, KnowledgeFileCategory, KnowledgeOverviewDto, KnowledgeFilesResponseDto, KnowledgeUploadResultDto, KnowledgeFoldersResponseDto, KnowledgeFolderResultDto } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5221/api' : '/api');
 
@@ -155,6 +155,29 @@ export const word404Api = {
     api.post<Word404StateDto>(`/word404/rounds/${roundId}/guess`, { guess }),
   getLeaderboard: (length: number = 0) =>
     api.get<Word404LeaderboardDto>('/word404/leaderboard', { params: { length } }),
+};
+
+// ─── 4 в ряд (Connect Four) ────────────────────────────────────
+export const connect4Api = {
+  lobby: () => api.get<Connect4LobbyDto>('/connect4/lobby'),
+  heartbeat: () => api.post<{ ok: boolean }>('/connect4/heartbeat'),
+  bot: () => api.post<Connect4GameStateDto>('/connect4/bot'),
+  link: () => api.post<Connect4GameStateDto>('/connect4/link'),
+  friend: (friendId: string) =>
+    api.post<Connect4GameStateDto>('/connect4/friend', { friendId }),
+  queue: () => api.get<Connect4QueueStateDto>('/connect4/queue'),
+  joinQueue: () => api.post<Connect4QueueStateDto>('/connect4/queue/join'),
+  leaveQueue: () => api.post<Connect4QueueStateDto>('/connect4/queue/leave'),
+  join: (code: string) =>
+    api.post<Connect4GameStateDto>('/connect4/join', { code }),
+  get: (gameId: string) =>
+    api.get<Connect4GameStateDto>(`/connect4/games/${gameId}`),
+  move: (gameId: string, column: number) =>
+    api.post<Connect4GameStateDto>(`/connect4/games/${gameId}/move`, { column }),
+  rematch: (gameId: string) =>
+    api.post<Connect4GameStateDto>(`/connect4/games/${gameId}/rematch`),
+  cancel: (gameId: string) =>
+    api.post<Connect4GameStateDto>(`/connect4/games/${gameId}/cancel`),
 };
 
 export const newsApi = {

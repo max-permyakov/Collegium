@@ -161,6 +161,7 @@ export function CollegeInfoPage() {
           <p className="text-dark-textMuted">Расписание, справочники и свободные аудитории</p>
         </div>
         <div className="flex items-center gap-2">
+          <Link to="/college-info/constants" className="btn btn-secondary px-4 py-2">Постоянные величины</Link>
           <Link to="/college-info/map" className="btn btn-secondary px-4 py-2">Карта колледжа</Link>
         </div>
       </div>

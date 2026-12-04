@@ -834,6 +834,143 @@ namespace CollegePortal.Infrastructure.Migrations
                     b.ToTable("CollegeTeachers");
                 });
 
+            modelBuilder.Entity("CollegePortal.Domain.Entities.Connect4Game", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Board")
+                        .IsRequired()
+                        .HasMaxLength(42)
+                        .HasColumnType("character varying(42)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("CurrentTurn")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("InviteCode")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("InvitedUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsBot")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDraw")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("LastMoveAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Mode")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("Player1Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("Player2Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("RematchOfGameId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Winner")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InviteCode")
+                        .IsUnique();
+
+                    b.HasIndex("InvitedUserId");
+
+                    b.HasIndex("RematchOfGameId")
+                        .IsUnique();
+
+                    b.HasIndex("Player1Id", "CreatedAt");
+
+                    b.HasIndex("Player2Id", "CreatedAt");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("Connect4Games");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.Connect4Move", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Column")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Player")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Row")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GameId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("Connect4Moves");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.Connect4QueueEntry", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("MatchedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("MatchedGameId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("MatchedGameId", "CreatedAt");
+
+                    b.ToTable("Connect4QueueEntries");
+                });
+
             modelBuilder.Entity("CollegePortal.Domain.Entities.Discipline", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2102,6 +2239,53 @@ namespace CollegePortal.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("CollegePortal.Domain.Entities.Connect4Game", b =>
+                {
+                    b.HasOne("CollegePortal.Domain.Entities.ApplicationUser", "InvitedUser")
+                        .WithMany()
+                        .HasForeignKey("InvitedUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("CollegePortal.Domain.Entities.ApplicationUser", "Player1")
+                        .WithMany()
+                        .HasForeignKey("Player1Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CollegePortal.Domain.Entities.ApplicationUser", "Player2")
+                        .WithMany()
+                        .HasForeignKey("Player2Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("InvitedUser");
+
+                    b.Navigation("Player1");
+
+                    b.Navigation("Player2");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.Connect4Move", b =>
+                {
+                    b.HasOne("CollegePortal.Domain.Entities.Connect4Game", "Game")
+                        .WithMany("Moves")
+                        .HasForeignKey("GameId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Game");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.Connect4QueueEntry", b =>
+                {
+                    b.HasOne("CollegePortal.Domain.Entities.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("CollegePortal.Domain.Entities.GameScore", b =>
                 {
                     b.HasOne("CollegePortal.Domain.Entities.ApplicationUser", "User")
@@ -2448,6 +2632,11 @@ namespace CollegePortal.Infrastructure.Migrations
                     b.Navigation("Members");
 
                     b.Navigation("Messages");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.Connect4Game", b =>
+                {
+                    b.Navigation("Moves");
                 });
 
             modelBuilder.Entity("CollegePortal.Domain.Entities.KnowledgeFolder", b =>

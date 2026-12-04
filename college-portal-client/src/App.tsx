@@ -35,6 +35,7 @@ const loadChatDetailPage = () => import('./pages/chats/ChatDetailPage').then(m =
 const loadSharePage = () => import('./pages/chats/SharePage').then(m => ({ default: m.SharePage }));
 const loadCollegeInfoPage = () => import('./pages/college/CollegeInfoPage').then(m => ({ default: m.CollegeInfoPage }));
 const loadCollegeMapPage = () => import('./pages/college/CollegeMapPage').then(m => ({ default: m.CollegeMapPage }));
+const loadCollegeConstantsPage = () => import('./pages/college/CollegeConstantsPage').then(m => ({ default: m.CollegeConstantsPage }));
 const loadGamesPage = () => import('./pages/games/GamesPage').then(m => ({ default: m.GamesPage }));
 const loadKnowledgeBasePage = () => import('./pages/knowledge/KnowledgeBasePage').then(m => ({ default: m.KnowledgeBasePage }));
 const MarketPage = lazy(() => import('./pages/market/MarketPage').then(m => ({ default: m.MarketPage })));
@@ -42,6 +43,7 @@ const MarketListingPage = lazy(() => import('./pages/market/MarketListingPage').
 const MarketListingFormPage = lazy(() => import('./pages/market/MarketListingFormPage').then(m => ({ default: m.MarketListingFormPage })));
 const loadEscapeGamePage = () => import('./pages/games/escape/EscapeGamePage');
 const loadWord404Page = () => import('./pages/games/word404/Word404Page');
+const loadConnect4Page = () => import('./pages/games/connect4/Connect4Page');
 
 const LoginPage = lazy(loadLoginPage);
 const WelcomePage = lazy(loadWelcomePage);
@@ -63,10 +65,12 @@ const ChatDetailPage = lazy(loadChatDetailPage);
 const SharePage = lazy(loadSharePage);
 const CollegeInfoPage = lazy(loadCollegeInfoPage);
 const CollegeMapPage = lazy(loadCollegeMapPage);
+const CollegeConstantsPage = lazy(loadCollegeConstantsPage);
 const GamesPage = lazy(loadGamesPage);
 const KnowledgeBasePage = lazy(loadKnowledgeBasePage);
 const EscapeGamePage = lazy(loadEscapeGamePage);
 const Word404Page = lazy(loadWord404Page);
+const Connect4Page = lazy(loadConnect4Page);
 
 // The heavy game engine loads on demand only, everything else is warmed up.
 const queryClient = new QueryClient({
@@ -179,9 +183,9 @@ function ClubChatRedirect() {
 }
 
 /**
- * Разделы, доступные только пользователям с привязанным электронным дневником.
- * Дневник подтверждает статус студента колледжа (игры с рейтингом —
- * только для студентов); администратору вход не требуется.
+ * Раннер «Побег от Физики / 1С» доступен только пользователям с привязанным
+ * электронным дневником: он подтверждает статус студента колледжа, а рейтинг
+ * игры ведётся среди реальных студентов. Администратору вход не требуется.
  */
 function DiaryGate({ children, title, text }: { children: React.ReactNode; title: string; text: string }) {
   const { user } = useAuth();
@@ -249,32 +253,20 @@ function AppRoutes() {
         </Route>
         {/* Android «Поделиться → KKEP.ka» (manifest share_target) приёмник */}
         <Route path="share" element={<SharePage />} />
-        <Route path="games" element={
-          <DiaryGate
-            title="Игры — только для студентов"
-            text="Чтобы играть, привяжите электронный дневник в профиле. Он нужен, чтобы мы могли проверить, что вы студент колледжа: рейтинг игр ведётся среди реальных студентов."
-          >
-            <GamesPage />
-          </DiaryGate>
-        } />
+        <Route path="games" element={<GamesPage />} />
         <Route path="games/escape" element={
           <DiaryGate
             title="Игры — только для студентов"
-            text="Чтобы играть, привяжите электронный дневник в профиле. Он нужен, чтобы мы могли проверить, что вы студент колледжа: рейтинг игр ведётся среди реальных студентов."
+            text="Чтобы играть, привяжите электронный дневник в профиле. Он нужен, чтобы мы могли проверить, что вы студент колледжа: рейтинг игры ведётся среди реальных студентов."
           >
             <EscapeGamePage />
           </DiaryGate>
         } />
-        <Route path="games/word404" element={
-          <DiaryGate
-            title="Игры — только для студентов"
-            text="Чтобы играть, привяжите электронный дневник в профиле."
-          >
-            <Word404Page />
-          </DiaryGate>
-        } />
+        <Route path="games/word404" element={<Word404Page />} />
+        <Route path="games/connect4" element={<Connect4Page />} />
         <Route path="college-info" element={<CollegeInfoPage />} />
         <Route path="college-info/map" element={<CollegeMapPage />} />
+        <Route path="college-info/constants" element={<CollegeConstantsPage />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="users/:userId" element={<UserProfileRoute />} />
         <Route path="admin" element={

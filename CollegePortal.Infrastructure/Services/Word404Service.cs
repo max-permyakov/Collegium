@@ -39,15 +39,45 @@ public partial class Word404Service : IWord404Service
             return MapState(activeRound, guesses);
         }
 
-        // 2 — Find an unsolved active word.
+        // 2 — Pick the next active word the user has not solved yet.
+        //     Never-played words come first; previously failed words are moved
+        //     to the back of the queue (ordered by when they were last completed)
+        //     so they can be tried again after the rest.
         var candidateId = await _db.Word404Words
-            .Where(w => w.IsActive && w.Length == length && 
-                !_db.Word404Rounds.Any(r => r.UserId == userId && r.WordId == w.Id))
+            .Where(w => w.IsActive && w.Length == length &&
+                !_db.Word404Rounds.Any(r => r.UserId == userId && r.WordId == w.Id && r.IsSolved))
+            .OrderBy(w => _db.Word404Rounds.Any(r => r.UserId == userId && r.WordId == w.Id))
+            .ThenBy(w => _db.Word404Rounds
+                .Where(r => r.UserId == userId && r.WordId == w.Id)
+                .Max(r => (DateTime?)r.CompletedAt) ?? DateTime.MinValue)
             .Select(w => w.Id)
             .FirstOrDefaultAsync(ct);
 
         if (candidateId == default)
             return EmptyState(length);
+
+        // 3 — A previously failed word is retried: reset its round and guesses
+        //     so the player gets a fresh set of attempts.
+        var failedRound = await _db.Word404Rounds
+            .FirstOrDefaultAsync(r => r.UserId == userId && r.WordId == candidateId && r.IsFailed, ct);
+
+        if (failedRound != null)
+        {
+            var oldGuesses = await _db.Word404Guesses
+                .Where(g => g.RoundId == failedRound.Id)
+                .ToArrayAsync(ct);
+            _db.Word404Guesses.RemoveRange(oldGuesses);
+
+            failedRound.Attempts = 0;
+            failedRound.IsFailed = false;
+            failedRound.IsSolved = false;
+            failedRound.StartedAt = DateTime.UtcNow;
+            failedRound.CompletedAt = null;
+            await _db.SaveChangesAsync(ct);
+
+            var retryWord = await _db.Word404Words.AsNoTracking().FirstAsync(w => w.Id == candidateId, ct);
+            return MapState(failedRound, [], retryWord);
+        }
 
         var round = new Word404Round
         {

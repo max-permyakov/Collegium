@@ -51,6 +51,9 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
     public DbSet<MarketListing> MarketListings => Set<MarketListing>();
     public DbSet<MarketPhoto> MarketPhotos => Set<MarketPhoto>();
     public DbSet<MarketReview> MarketReviews => Set<MarketReview>();
+    public DbSet<Connect4Game> Connect4Games => Set<Connect4Game>();
+    public DbSet<Connect4Move> Connect4Moves => Set<Connect4Move>();
+    public DbSet<Connect4QueueEntry> Connect4QueueEntries => Set<Connect4QueueEntry>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -598,6 +601,61 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
             entity.HasOne(e => e.Round)
                 .WithMany(r => r.Guesses)
                 .HasForeignKey(e => e.RoundId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ─── 4 в ряд (Connect Four) ────────────────────────────
+
+        builder.Entity<Connect4Game>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Mode).HasConversion<int>();
+            entity.Property(e => e.Status).HasConversion<int>();
+            entity.Property(e => e.Board).HasMaxLength(42);
+            entity.Property(e => e.InviteCode).HasMaxLength(16);
+            // Two simultaneous moves cannot both pass the optimistic check.
+            entity.Property(e => e.Version).IsConcurrencyToken();
+            // Open invite codes are unique; NULLs are allowed and not indexed
+            // against each other by PostgreSQL.
+            entity.HasIndex(e => e.InviteCode).IsUnique();
+            // One rematch per finished match even if both players click at once.
+            entity.HasIndex(e => e.RematchOfGameId).IsUnique();
+            entity.HasIndex(e => new { e.Status, e.CreatedAt });
+            entity.HasIndex(e => new { e.Player1Id, e.CreatedAt });
+            entity.HasIndex(e => new { e.Player2Id, e.CreatedAt });
+            entity.HasOne(e => e.Player1)
+                .WithMany()
+                .HasForeignKey(e => e.Player1Id)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.Player2)
+                .WithMany()
+                .HasForeignKey(e => e.Player2Id)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.InvitedUser)
+                .WithMany()
+                .HasForeignKey(e => e.InvitedUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<Connect4Move>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.GameId, e.Number }).IsUnique();
+            entity.HasOne(e => e.Game)
+                .WithMany(g => g.Moves)
+                .HasForeignKey(e => e.GameId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<Connect4QueueEntry>(entity =>
+        {
+            // One queue slot per user: joining again refreshes the same row.
+            entity.HasKey(e => e.UserId);
+            entity.Property(e => e.Version).IsConcurrencyToken();
+            entity.HasIndex(e => new { e.MatchedGameId, e.CreatedAt });
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

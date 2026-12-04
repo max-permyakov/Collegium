@@ -254,6 +254,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRatingService, RatingService>();
         services.AddScoped<IGameService, GameService>();
         services.AddScoped<IWord404Service, Word404Service>();
+        services.AddScoped<IConnect4Service, Connect4Service>();
         services.AddScoped<IAchievementService, AchievementService>();
         services.AddScoped<IReferralService, ReferralService>();
 

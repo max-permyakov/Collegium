@@ -63,6 +63,27 @@ export function SchedulePage() {
 
   const marksByDay = useMemo(() => buildDayIndex(performance), [performance]);
 
+  // Дни недели, которые kkepik перекрыл своим расписанием.
+  const kkepikDays = useMemo(
+    () => (weekSchedule?.days ?? []).filter((day) => day.source === 'kkepik'),
+    [weekSchedule],
+  );
+
+  // /schedule/kkepik отдаёт только даты после сегодняшней, поэтому сегодняшняя
+  // публикация помечает день бейджем, но баннер оставался пустым. Собираем
+  // отметку времени из самой недели и падаем обратно на ответ эндпоинта.
+  const kkepikUpdatedAt = useMemo(() => {
+    const stamps = kkepikDays
+      .map((day) => day.updatedAt)
+      .filter((stamp): stamp is string => Boolean(stamp))
+      .sort();
+    return stamps.length > 0 ? stamps[stamps.length - 1] : kkepik?.updatedAt ?? null;
+  }, [kkepikDays, kkepik]);
+
+  const kkepikBadgeDate = kkepik?.date ?? (kkepikDays.length === 1 ? kkepikDays[0].date : null);
+
+  const showKkepikBanner = kkepikDays.length > 0 || (kkepik?.lessons.length ?? 0) > 0;
+
   const loadSchedule = async () => {
     const cachedWeek = pageCache.get<{ weekSchedule: WeekScheduleResponse | null; kkepik?: KkepikScheduleResponse }>(cacheKey);
     setIsLoading(!cachedWeek);
@@ -144,18 +165,18 @@ export function SchedulePage() {
         </div>
       </div>
 
-      {kkepik && kkepik.lessons.length > 0 && (
+      {showKkepikBanner && (
         <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-primary-500/10 border border-primary-500/30">
           <div className="flex items-center gap-3 min-w-0">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse flex-shrink-0" />
             <p className="text-sm text-dark-text truncate">
-              {kkepik.updatedAt
-                ? `Актуальное расписание от kkepik: обновлено в ${formatMoscowTime(kkepik.updatedAt, { hour: '2-digit', minute: '2-digit' })}`
+              {kkepikUpdatedAt
+                ? `Актуальное расписание от kkepik: обновлено в ${formatMoscowTime(kkepikUpdatedAt, { hour: '2-digit', minute: '2-digit' })}`
                 : 'Актуальное расписание от kkepik'}
             </p>
           </div>
-          {kkepik.date && (
-            <Badge variant="primary" className="flex-shrink-0">{_formatDate(kkepik.date)}</Badge>
+          {kkepikBadgeDate && (
+            <Badge variant="primary" className="flex-shrink-0">{_formatDate(kkepikBadgeDate)}</Badge>
           )}
         </div>
       )}
