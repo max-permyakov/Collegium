@@ -33,10 +33,6 @@ export function AssignmentsPage() {
     return diff;
   };
 
-  if (query.isLoading) {
-    return <FunLoader pool={ASSIGNMENTS} label="Загрузка заданий" />;
-  }
-
   if (query.isError && !query.data) {
     return (
       <Card variant="hover" className="text-center py-12">
@@ -73,62 +69,68 @@ export function AssignmentsPage() {
         </div>
       </div>
 
-      <p className="text-sm text-dark-textMuted">Активных {stats.active} · С истёкшим сроком {stats.overdue}</p>
+      {query.isLoading ? (
+        <FunLoader compact pool={ASSIGNMENTS} label="Загрузка заданий" />
+      ) : (
+        <>
+          <p className="text-sm text-dark-textMuted">Активных {stats.active} · С истёкшим сроком {stats.overdue}</p>
 
-      <Card variant="hover">
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Задания ({filteredAssignments.length})</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {filteredAssignments.length > 0 ? (
-            <div className="space-y-2">
-              {filteredAssignments.map((assignment) => {
-                const isOverdue = new Date(assignment.dueAt) < new Date();
-                const daysLeft = _getDaysLeft(assignment.dueAt);
+          <Card variant="hover">
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle>Задания ({filteredAssignments.length})</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {filteredAssignments.length > 0 ? (
+                <div className="space-y-2">
+                  {filteredAssignments.map((assignment) => {
+                    const isOverdue = new Date(assignment.dueAt) < new Date();
+                    const daysLeft = _getDaysLeft(assignment.dueAt);
 
-                return (
-                  <div key={assignment.id}>
-                    <button type="button" aria-expanded={selectedId === assignment.id} className="block w-full text-left" onClick={() => setParams(selectedId === assignment.id ? {} : { id: assignment.id })}>
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 rounded-xl bg-dark-bg border border-dark-border hover:border-primary-500/50 transition-colors group">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
-                          <h3 className="font-medium text-dark-text truncate">{assignment.title}</h3>
-                          <Badge variant={isOverdue ? 'danger' : daysLeft <= 2 ? 'warning' : 'success'}>
-                            {isOverdue ? 'Просрочено' : daysLeft <= 2 ? `${daysLeft} дн.` : 'Активно'}
-                          </Badge>
+                    return (
+                      <div key={assignment.id}>
+                        <button type="button" aria-expanded={selectedId === assignment.id} className="block w-full text-left" onClick={() => setParams(selectedId === assignment.id ? {} : { id: assignment.id })}>
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 rounded-xl bg-dark-bg border border-dark-border hover:border-primary-500/50 transition-colors group">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 mb-1">
+                              <h3 className="font-medium text-dark-text truncate">{assignment.title}</h3>
+                              <Badge variant={isOverdue ? 'danger' : daysLeft <= 2 ? 'warning' : 'success'}>
+                                {isOverdue ? 'Просрочено' : daysLeft <= 2 ? `${daysLeft} дн.` : 'Активно'}
+                              </Badge>
+                            </div>
+                            <p className="text-sm text-dark-textMuted line-clamp-2">{assignment.description}</p>
+                            <div className="flex flex-wrap items-center gap-2 mt-2 text-xs text-dark-textMuted">
+                              <span>📚 {assignment.studyGroupName}</span>
+                              <span>👨‍🏫 {shortName(assignment.createdByName)}</span>
+                              <span>📅 {_formatDate(assignment.dueAt)}</span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Badge variant="primary" className="text-sm">{_getDaysLeft(assignment.dueAt) > 0 ? `${daysLeft} дн.` : 'Просрочено'}</Badge>
+                            <svg className="w-5 h-5 text-dark-textMuted group-hover:text-primary-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                            </svg>
+                          </div>
                         </div>
-                        <p className="text-sm text-dark-textMuted line-clamp-2">{assignment.description}</p>
-                        <div className="flex flex-wrap items-center gap-2 mt-2 text-xs text-dark-textMuted">
-                          <span>📚 {assignment.studyGroupName}</span>
-                          <span>👨‍🏫 {shortName(assignment.createdByName)}</span>
-                          <span>📅 {_formatDate(assignment.dueAt)}</span>
-                        </div>
+                      </button>
+                        {selectedId === assignment.id && <section className="rounded-xl bg-dark-bg p-4"><h4 className="font-semibold">Условие задания</h4><p className="mt-2 whitespace-pre-wrap break-words">{assignment.description}</p></section>}
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Badge variant="primary" className="text-sm">{_getDaysLeft(assignment.dueAt) > 0 ? `${daysLeft} дн.` : 'Просрочено'}</Badge>
-                        <svg className="w-5 h-5 text-dark-textMuted group-hover:text-primary-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                        </svg>
-                      </div>
-                    </div>
-                  </button>
-                    {selectedId === assignment.id && <section className="rounded-xl bg-dark-bg p-4"><h4 className="font-semibold">Условие задания</h4><p className="mt-2 whitespace-pre-wrap break-words">{assignment.description}</p></section>}
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="text-center py-12">
-              <svg className="w-16 h-16 mx-auto text-dark-border mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-              </svg>
-              <p className="text-dark-textMuted mb-4">
-                {filter === 'all' ? 'Заданий пока нет' : filter === 'active' ? 'Нет активных заданий' : 'Нет просроченных заданий'}
-              </p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="text-center py-12">
+                  <svg className="w-16 h-16 mx-auto text-dark-border mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                  </svg>
+                  <p className="text-dark-textMuted mb-4">
+                    {filter === 'all' ? 'Заданий пока нет' : filter === 'active' ? 'Нет активных заданий' : 'Нет просроченных заданий'}
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
     </div>
   );
 }

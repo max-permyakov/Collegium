@@ -84,7 +84,7 @@ export function NewsPage() {
     loadNews();
   }, [params.id]);
 
-  if (isLoading) {
+  if (isLoading && isDetail) {
     return <FunLoader pool={NEWS} label="Загрузка новостей" />;
   }
 
@@ -253,7 +253,9 @@ export function NewsPage() {
         </div>
       </div>
 
-      {news.length > 0 ? (
+      {isLoading ? (
+        <FunLoader compact pool={NEWS} label="Загрузка новостей" />
+      ) : news.length > 0 ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {news.map((item) => (
             <Card key={item.id} variant="hover" className="group overflow-hidden">

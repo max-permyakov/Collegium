@@ -138,10 +138,6 @@ export function GradesPage() {
     );
   }
 
-  if (isLoading) {
-    return <FunLoader pool={GRADES} label="Загрузка оценок" />;
-  }
-
   if (error && !performance) {
     return (
       <Card variant="hover" className="text-center py-12">
@@ -159,7 +155,7 @@ export function GradesPage() {
         <div>
           <h1 className="text-2xl font-bold text-dark-text">Оценки</h1>
           <p className="text-dark-textMuted text-sm">
-            Оценок за период: {marksCount}
+            {isLoading ? 'Загрузка оценок…' : `Оценок за период: ${marksCount}`}
             {performanceQuery.dataUpdatedAt > 0 && <> · Обновлено {formatMoscowDateTime(performanceQuery.dataUpdatedAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</>}
             {selectedEntry && selectedEntry.averageMark != null && (
               <> · по предмету&nbsp;<span className="text-dark-text font-semibold">{selectedEntry.averageMark.toFixed(2)}</span></>
@@ -169,7 +165,7 @@ export function GradesPage() {
         <button
           type="button"
           onClick={() => void handleRefresh()}
-          disabled={isRefreshing}
+          disabled={isLoading || isRefreshing}
           className={`w-10 h-10 rounded-full border border-dark-border bg-dark-card flex items-center justify-center text-dark-textMuted hover:text-primary-400 hover:border-primary-500/40 transition-colors ${isRefreshing ? 'animate-spin' : ''}`}
           title="Обновить средний балл из дневника"
           aria-label="Обновить средний балл из дневника"
@@ -180,201 +176,207 @@ export function GradesPage() {
         </button>
       </div>
 
-      {/* Average tall trend chart — общий или по выбранному предмету */}
-      <Card variant="hover">
-        <CardHeader>
-          <CardTitle className="flex items-center justify-between gap-2">
-            <span className="truncate">
-              {selectedEntry ? `Средний балл — ${selectedEntry.subjectName}` : 'Средний балл по дням'}
-            </span>
-            {selectedEntry && (
-              <Badge
-                variant={selectedEntry.averageMark >= 4.5 ? 'success' : selectedEntry.averageMark >= 3.5 ? 'warning' : 'danger'}
-              >
-                {selectedEntry.averageMark.toFixed(2)}
-              </Badge>
-            )}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <MarkTrendChart
-            key={selectedEntry ? selectedEntry.subjectName : 'all'}
-            points={selectedEntry ? (subjectSeries ?? []) : buildAverageSeries(performance)}
-            height={200}
-          />
-          
-        </CardContent>
-      </Card>
+      {isLoading ? (
+        <FunLoader compact pool={GRADES} label="Загрузка оценок" />
+      ) : (
+        <>
+          {/* Average tall trend chart — общий или по выбранному предмету */}
+          <Card variant="hover">
+            <CardHeader>
+              <CardTitle className="flex items-center justify-between gap-2">
+                <span className="truncate">
+                  {selectedEntry ? `Средний балл — ${selectedEntry.subjectName}` : 'Средний балл по дням'}
+                </span>
+                {selectedEntry && (
+                  <Badge
+                    variant={selectedEntry.averageMark >= 4.5 ? 'success' : selectedEntry.averageMark >= 3.5 ? 'warning' : 'danger'}
+                  >
+                    {selectedEntry.averageMark.toFixed(2)}
+                  </Badge>
+                )}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <MarkTrendChart
+                key={selectedEntry ? selectedEntry.subjectName : 'all'}
+                points={selectedEntry ? (subjectSeries ?? []) : buildAverageSeries(performance)}
+                height={200}
+              />
+              
+            </CardContent>
+          </Card>
 
-      {/* Horizontal scroll of subject chips; клик остаётся на этой странице */}
-      <div>
-        <div className="flex items-center justify-between px-1 mb-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-dark-textMuted">Предметы</h2>
-          <span className="text-xs text-dark-textMuted">листайте →</span>
-        </div>
-        <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1 snap-x">
-          {subjects.length > 0 && (
+          {/* Horizontal scroll of subject chips; клик остаётся на этой странице */}
+          <div>
+            <div className="flex items-center justify-between px-1 mb-2">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-dark-textMuted">Предметы</h2>
+              <span className="text-xs text-dark-textMuted">листайте →</span>
+            </div>
+            <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1 snap-x">
+              {subjects.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedSubject(null)}
+                  className={`snap-start flex-shrink-0 self-stretch rounded-xl border px-3 py-2.5 text-sm transition-colors ${
+                    !selectedEntry
+                      ? 'border-primary-500/60 bg-primary-500/10 text-primary-300'
+                      : 'border-dark-border bg-dark-card text-dark-textMuted hover:border-primary-500/40'
+                  }`}
+                  aria-label="Показать все предметы"
+                >
+                  По всем предметам
+                </button>
+              )}
+              {subjects.map((subject) => {
+                const color =
+                  subject.averageMark >= 4.5 ? 'bg-emerald-500/20 text-emerald-400'
+                  : subject.averageMark >= 3.5 ? 'bg-amber-500/20 text-amber-400'
+                  : 'bg-red-500/20 text-red-400';
+                const count = subject.daysWithMarks.reduce((n, d) => n + d.markValues.length, 0);
+                const active = selectedEntry?.subjectName === subject.subjectName;
+                return (
+                  <button
+                    key={subject.subjectName}
+                    type="button"
+                    onClick={() => setSelectedSubject((current) => (current === subject.subjectName ? null : subject.subjectName))}
+                    className={`snap-start flex-shrink-0 max-w-[190px] rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                      active
+                        ? 'border-primary-500/60 bg-primary-500/10'
+                        : 'border-dark-border bg-dark-card hover:border-primary-500/40'
+                    }`}
+                    title={`${subject.subjectName} — средний балл ${subject.averageMark.toFixed(2)}`}
+                    aria-pressed={active}
+                  >
+                    <p className="text-sm font-medium text-dark-text truncate">{subject.subjectName}</p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${color}`}>
+                        {subject.averageMark.toFixed(2)}
+                      </span>
+                      <span className="text-xs text-dark-textMuted">{count} оценок</span>
+                    </div>
+                  </button>
+                );
+              })}
+              {subjects.length === 0 && (
+                <p className="text-sm text-dark-textMuted">Нет оценок в текущем периоде</p>
+              )}
+            </div>
+          </div>
+
+          {/* Group rating, lazy section */}
+          <div>
             <button
               type="button"
-              onClick={() => setSelectedSubject(null)}
-              className={`snap-start flex-shrink-0 self-stretch rounded-xl border px-3 py-2.5 text-sm transition-colors ${
-                !selectedEntry
-                  ? 'border-primary-500/60 bg-primary-500/10 text-primary-300'
-                  : 'border-dark-border bg-dark-card text-dark-textMuted hover:border-primary-500/40'
-              }`}
-              aria-label="Показать все предметы"
+              onClick={toggleRating}
+              className="w-full flex items-center justify-between rounded-xl border border-dark-border bg-dark-card px-4 py-3 text-left hover:border-primary-500/30 transition-colors"
             >
-              По всем предметам
+              <span className="font-medium text-dark-text">Рейтинг группы{rating?.groupName ? ` — ${rating.groupName}` : ''}</span>
+              <span className={`text-dark-textMuted transition-transform ${ratingOpen ? 'rotate-180' : ''}`}>⌄</span>
             </button>
-          )}
-          {subjects.map((subject) => {
-            const color =
-              subject.averageMark >= 4.5 ? 'bg-emerald-500/20 text-emerald-400'
-              : subject.averageMark >= 3.5 ? 'bg-amber-500/20 text-amber-400'
-              : 'bg-red-500/20 text-red-400';
-            const count = subject.daysWithMarks.reduce((n, d) => n + d.markValues.length, 0);
-            const active = selectedEntry?.subjectName === subject.subjectName;
-            return (
-              <button
-                key={subject.subjectName}
-                type="button"
-                onClick={() => setSelectedSubject((current) => (current === subject.subjectName ? null : subject.subjectName))}
-                className={`snap-start flex-shrink-0 max-w-[190px] rounded-xl border px-3 py-2.5 text-left transition-colors ${
-                  active
-                    ? 'border-primary-500/60 bg-primary-500/10'
-                    : 'border-dark-border bg-dark-card hover:border-primary-500/40'
-                }`}
-                title={`${subject.subjectName} — средний балл ${subject.averageMark.toFixed(2)}`}
-                aria-pressed={active}
-              >
-                <p className="text-sm font-medium text-dark-text truncate">{subject.subjectName}</p>
-                <div className="flex items-center gap-2 mt-1">
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${color}`}>
-                    {subject.averageMark.toFixed(2)}
-                  </span>
-                  <span className="text-xs text-dark-textMuted">{count} оценок</span>
-                </div>
-              </button>
-            );
-          })}
-          {subjects.length === 0 && (
-            <p className="text-sm text-dark-textMuted">Нет оценок в текущем периоде</p>
-          )}
-        </div>
-      </div>
 
-      {/* Group rating, lazy section */}
-      <div>
-        <button
-          type="button"
-          onClick={toggleRating}
-          className="w-full flex items-center justify-between rounded-xl border border-dark-border bg-dark-card px-4 py-3 text-left hover:border-primary-500/30 transition-colors"
-        >
-          <span className="font-medium text-dark-text">Рейтинг группы{rating?.groupName ? ` — ${rating.groupName}` : ''}</span>
-          <span className={`text-dark-textMuted transition-transform ${ratingOpen ? 'rotate-180' : ''}`}>⌄</span>
-        </button>
-
-        {ratingOpen && (
-          <div className="mt-3">
-            {ratingLoading && (
-              <div className="flex justify-center py-8">
-                <div className="animate-spin rounded-full h-8 w-8 border-4 border-primary-500 border-t-transparent" />
-              </div>
-            )}
-            {!ratingLoading && rating && (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center gap-2 px-1">
-                  <select
-                    value={ratingSubject ?? ''}
-                    onChange={(e) => selectRatingSubject(e.target.value || null)}
-                    className="input w-auto max-w-full"
-                    aria-label="Предмет рейтинга"
-                  >
-                    <option value="">Общий рейтинг</option>
-                    {rating.subjects.map((subject) => (
-                      <option key={subject} value={subject}>{subject}</option>
-                    ))}
-                  </select>
-                  <Button
-                    variant={rating.optedIn ? 'secondary' : 'primary'}
-                    size="sm"
-                    onClick={() => void toggleParticipation()}
-                    loading={participationPending}
-                  >
-                    {rating.optedIn ? 'Выйти из рейтинга' : 'Участвовать'}
-                  </Button>
-                </div>
-
-                {rating.entries.length === 0 ? (
-                  <Card variant="hover" className="text-center py-8">
-                    <p className="text-dark-textMuted">
-                      {rating.optedIn ? 'В рейтинге пока нет участников с оценками' : 'Пока никто не участвует в рейтинге'}
-                    </p>
-                  </Card>
-                ) : (
-                  <div className="space-y-2">
-                    {(showAllRanking ? rating.entries : rating.entries.slice(0, 5)).map((entry, index) => (
-                      <div
-                        key={entry.userId}
-                        className={`flex items-center gap-3 rounded-xl border px-4 py-2.5 ${
-                          entry.isCurrentUser ? 'border-primary-500/40 bg-primary-500/10' : 'border-dark-border bg-dark-bg'
-                        }`}
+            {ratingOpen && (
+              <div className="mt-3">
+                {ratingLoading && (
+                  <div className="flex justify-center py-8">
+                    <div className="animate-spin rounded-full h-8 w-8 border-4 border-primary-500 border-t-transparent" />
+                  </div>
+                )}
+                {!ratingLoading && rating && (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 px-1">
+                      <select
+                        value={ratingSubject ?? ''}
+                        onChange={(e) => selectRatingSubject(e.target.value || null)}
+                        className="input w-auto max-w-full"
+                        aria-label="Предмет рейтинга"
                       >
-                        <span
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                            index === 0 ? 'bg-amber-500/20 text-amber-400'
-                              : index === 1 ? 'bg-slate-400/20 text-slate-300'
-                              : index === 2 ? 'bg-orange-600/20 text-orange-400'
-                              : 'bg-dark-border text-dark-textMuted'
-                          }`}
-                        >
-                          {index + 1}
-                        </span>
-                        <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                          <Nickname color={entry.nicknameColor}>{entry.displayName}</Nickname>
-                        </span>
-                        {entry.isCurrentUser && <Badge variant="primary">Это вы</Badge>}
-                        <span className="text-sm font-semibold text-dark-textMuted shrink-0">
-                          {entry.averageMark != null ? entry.averageMark.toFixed(2) : '—'}
-                        </span>
+                        <option value="">Общий рейтинг</option>
+                        {rating.subjects.map((subject) => (
+                          <option key={subject} value={subject}>{subject}</option>
+                        ))}
+                      </select>
+                      <Button
+                        variant={rating.optedIn ? 'secondary' : 'primary'}
+                        size="sm"
+                        onClick={() => void toggleParticipation()}
+                        loading={participationPending}
+                      >
+                        {rating.optedIn ? 'Выйти из рейтинга' : 'Участвовать'}
+                      </Button>
+                    </div>
+
+                    {rating.entries.length === 0 ? (
+                      <Card variant="hover" className="text-center py-8">
+                        <p className="text-dark-textMuted">
+                          {rating.optedIn ? 'В рейтинге пока нет участников с оценками' : 'Пока никто не участвует в рейтинге'}
+                        </p>
+                      </Card>
+                    ) : (
+                      <div className="space-y-2">
+                        {(showAllRanking ? rating.entries : rating.entries.slice(0, 5)).map((entry, index) => (
+                          <div
+                            key={entry.userId}
+                            className={`flex items-center gap-3 rounded-xl border px-4 py-2.5 ${
+                              entry.isCurrentUser ? 'border-primary-500/40 bg-primary-500/10' : 'border-dark-border bg-dark-bg'
+                            }`}
+                          >
+                            <span
+                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                                index === 0 ? 'bg-amber-500/20 text-amber-400'
+                                  : index === 1 ? 'bg-slate-400/20 text-slate-300'
+                                  : index === 2 ? 'bg-orange-600/20 text-orange-400'
+                                  : 'bg-dark-border text-dark-textMuted'
+                              }`}
+                            >
+                              {index + 1}
+                            </span>
+                            <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                              <Nickname color={entry.nicknameColor}>{entry.displayName}</Nickname>
+                            </span>
+                            {entry.isCurrentUser && <Badge variant="primary">Это вы</Badge>}
+                            <span className="text-sm font-semibold text-dark-textMuted shrink-0">
+                              {entry.averageMark != null ? entry.averageMark.toFixed(2) : '—'}
+                            </span>
+                          </div>
+                        ))}
+                        {rating.entries.length > 5 && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAllRanking((v) => !v)}
+                            className="w-full rounded-xl border border-dark-border bg-dark-bg px-4 py-2 text-sm text-dark-textMuted transition-colors hover:text-dark-text"
+                          >
+                            {showAllRanking ? 'Свернуть' : `Показать весь рейтинг (${rating.entries.length})`}
+                          </button>
+                        )}
                       </div>
-                    ))}
-                    {rating.entries.length > 5 && (
-                      <button
-                        type="button"
-                        onClick={() => setShowAllRanking((v) => !v)}
-                        className="w-full rounded-xl border border-dark-border bg-dark-bg px-4 py-2 text-sm text-dark-textMuted transition-colors hover:text-dark-text"
-                      >
-                        {showAllRanking ? 'Свернуть' : `Показать весь рейтинг (${rating.entries.length})`}
-                      </button>
                     )}
                   </div>
                 )}
               </div>
             )}
           </div>
-        )}
-      </div>
 
-      {/* Календарь оценок — цифры оценок прямо в днях */}
-      <Card variant="hover">
-        <CardHeader>
-          <CardTitle className="flex items-center justify-between gap-2">
-            <span>Календарь {selectedEntry ? `— ${selectedEntry.subjectName}` : 'оценок'}</span>
-            <span className="flex items-center gap-2 text-[11px] font-normal text-dark-textMuted">
-              <span className="text-emerald-400">5</span>
-              <span className="text-amber-400">4</span>
-              <span className="text-orange-400">3</span>
-              <span className="text-red-400">2</span>
-              <span className="text-sky-400">Н(ув.)</span>
-              <span className="text-red-400">Н(неув.)</span>
-            </span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <GradeCalendar dayIndex={subjectDayIndex} />
-        </CardContent>
-      </Card>
+          {/* Календарь оценок — цифры оценок прямо в днях */}
+          <Card variant="hover">
+            <CardHeader>
+              <CardTitle className="flex items-center justify-between gap-2">
+                <span>Календарь {selectedEntry ? `— ${selectedEntry.subjectName}` : 'оценок'}</span>
+                <span className="flex items-center gap-2 text-[11px] font-normal text-dark-textMuted">
+                  <span className="text-emerald-400">5</span>
+                  <span className="text-amber-400">4</span>
+                  <span className="text-orange-400">3</span>
+                  <span className="text-red-400">2</span>
+                  <span className="text-sky-400">Н(ув.)</span>
+                  <span className="text-red-400">Н(неув.)</span>
+                </span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <GradeCalendar dayIndex={subjectDayIndex} />
+            </CardContent>
+          </Card>
+        </>
+      )}
     </div>
   );
 }

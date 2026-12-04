@@ -84,44 +84,33 @@ export function SchedulePage() {
 
   const showKkepikBanner = kkepikDays.length > 0 || (kkepik?.lessons.length ?? 0) > 0;
 
-  const loadSchedule = async () => {
-    const cachedWeek = pageCache.get<{ weekSchedule: WeekScheduleResponse | null; kkepik?: KkepikScheduleResponse }>(cacheKey);
-    setIsLoading(!cachedWeek);
-    // Show the cached week immediately when navigating between weeks that were
-    // already visited, instead of the previous week's cards.
-    if (cachedWeek) {
-      setWeekSchedule(cachedWeek.weekSchedule);
-      setKkepik(cachedWeek.kkepik);
-    }
-    try {
-      const [scheduleRes, kkepikRes, perfRes] = await Promise.allSettled([
-        scheduleApi.getWeek(startDate),
-        scheduleApi.getKkepik(),
-        gradesApi.getPerformance(),
-      ]);
-      const nextKkepik = kkepikRes.status === 'fulfilled' ? kkepikRes.value.data : undefined;
-      if (scheduleRes.status === 'fulfilled') {
-        setWeekSchedule(scheduleRes.value.data);
-      }
-      setKkepik(nextKkepik);
-      if (perfRes.status === 'fulfilled') {
-        pageCache.set('performance:overview', perfRes.value.data);
-        setPerformance(perfRes.value.data);
-      }
-      if (scheduleRes.status === 'fulfilled') {
-        pageCache.set(cacheKey, { weekSchedule: scheduleRes.value.data, kkepik: nextKkepik });
-      }
-    } catch (err) {
-      console.error('Failed to load schedule:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  useEffect(() => {
+    let active = true;
+    const week = pageCache.get<{ weekSchedule: WeekScheduleResponse | null }>(cacheKey);
+    setWeekSchedule(week?.weekSchedule ?? null);
+    setIsLoading(!week);
+    scheduleApi.getWeek(startDate).then(({ data }) => {
+      if (!active) return;
+      setWeekSchedule(data);
+      pageCache.set(cacheKey, { weekSchedule: data });
+    }).catch(err => console.error('Failed to load schedule:', err)).finally(() => {
+      if (active) setIsLoading(false);
+    });
+    return () => { active = false; };
+  }, [cacheKey, startDate]);
 
   useEffect(() => {
-    loadSchedule();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startDate]);
+    let active = true;
+    scheduleApi.getKkepik().then(({ data }) => {
+      if (active) setKkepik(data);
+    }).catch(err => console.error('Failed to load kkepik:', err));
+    gradesApi.getPerformance().then(({ data }) => {
+      if (!active) return;
+      pageCache.set('performance:overview', data);
+      setPerformance(data);
+    }).catch(err => console.error('Failed to load marks:', err));
+    return () => { active = false; };
+  }, []);
 
   // При переходе из календаря прокручиваем страницу к нужному дню.
   useEffect(() => {
@@ -131,15 +120,10 @@ export function SchedulePage() {
   }, [highlightParam, weekSchedule]);
 
   const navigateWeek = (delta: number) => {
-    if (!weekSchedule) return;
-    setSearchParams({ startDate: addDaysISO(weekSchedule.startDate, delta * 7) });
+    setSearchParams({ startDate: addDaysISO(startDate, delta * 7) });
   };
 
   const today = moscowDateISO();
-
-  if (isLoading) {
-    return <FunLoader pool={SCHEDULE} label="Загрузка расписания" />;
-  }
 
   return (
     <div className="space-y-6">
@@ -165,163 +149,169 @@ export function SchedulePage() {
         </div>
       </div>
 
-      {showKkepikBanner && (
-        <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-primary-500/10 border border-primary-500/30">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse flex-shrink-0" />
-            <p className="text-sm text-dark-text truncate">
-              {kkepikUpdatedAt
-                ? `Актуальное расписание от kkepik: обновлено в ${formatMoscowTime(kkepikUpdatedAt, { hour: '2-digit', minute: '2-digit' })}`
-                : 'Актуальное расписание от kkepik'}
-            </p>
-          </div>
-          {kkepikBadgeDate && (
-            <Badge variant="primary" className="flex-shrink-0">{_formatDate(kkepikBadgeDate)}</Badge>
+      {isLoading ? (
+        <FunLoader compact pool={SCHEDULE} label="Загрузка расписания" />
+      ) : (
+        <>
+          {showKkepikBanner && (
+            <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-primary-500/10 border border-primary-500/30">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse flex-shrink-0" />
+                <p className="text-sm text-dark-text truncate">
+                  {kkepikUpdatedAt
+                    ? `Актуальное расписание от kkepik: обновлено в ${formatMoscowTime(kkepikUpdatedAt, { hour: '2-digit', minute: '2-digit' })}`
+                    : 'Актуальное расписание от kkepik'}
+                </p>
+              </div>
+              {kkepikBadgeDate && (
+                <Badge variant="primary" className="flex-shrink-0">{_formatDate(kkepikBadgeDate)}</Badge>
+              )}
+            </div>
           )}
-        </div>
-      )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {weekSchedule?.days.map((day) => {
-          const date = new Date(day.date);
-          const dayIso = day.date.slice(0, 10);
-          const isToday = dayIso === today;
-          const isHighlighted = highlightParam === dayIso;
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {weekSchedule?.days.map((day) => {
+              const date = new Date(day.date);
+              const dayIso = day.date.slice(0, 10);
+              const isToday = dayIso === today;
+              const isHighlighted = highlightParam === dayIso;
 
-          // Оценки и неявки этого дня, сопоставленные с уроками по названию.
-          const dayMarks = marksByDay.get(dayIso) ?? [];
-          const matched = new Set<number>();
-          const lessonMarksMap = new Map<number, typeof dayMarks>();
-          day.lessons.forEach((lesson, lessonIndex) => {
-            const name = lesson.name.trim().toLowerCase();
-            const found: typeof dayMarks = [];
-            dayMarks.forEach((entry, index) => {
-              if (matched.has(index)) return;
-              if (entry.subjectName.trim().toLowerCase() === name) {
-                matched.add(index);
-                found.push(entry);
-              }
-            });
-            lessonMarksMap.set(lessonIndex, found);
-          });
-          const unmatchedMarks = dayMarks.filter((_, index) => !matched.has(index));
+              // Оценки и неявки этого дня, сопоставленные с уроками по названию.
+              const dayMarks = marksByDay.get(dayIso) ?? [];
+              const matched = new Set<number>();
+              const lessonMarksMap = new Map<number, typeof dayMarks>();
+              day.lessons.forEach((lesson, lessonIndex) => {
+                const name = lesson.name.trim().toLowerCase();
+                const found: typeof dayMarks = [];
+                dayMarks.forEach((entry, index) => {
+                  if (matched.has(index)) return;
+                  if (entry.subjectName.trim().toLowerCase() === name) {
+                    matched.add(index);
+                    found.push(entry);
+                  }
+                });
+                lessonMarksMap.set(lessonIndex, found);
+              });
+              const unmatchedMarks = dayMarks.filter((_, index) => !matched.has(index));
 
-          return (
-            <Card
-              key={day.date}
-              variant="hover"
-              id={`schedule-day-${dayIso}`}
-              className={`relative scroll-mt-20 ${isToday ? 'ring-2 ring-primary-500' : ''} ${isHighlighted ? 'ring-2 ring-amber-400/70' : ''}`}
-            >
-              <div className={`flex items-center justify-between mb-3 ${isToday ? 'text-primary-400' : ''}`}>
-                <span className="text-sm font-medium text-dark-textMuted">{dayNames[date.getDay()]}</span>
-                <div className="flex items-center gap-2">
-                  {day.source === 'kkepik' && (
-                    <Badge variant="primary" className="text-[10px]">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse inline-block mr-1" />
-                      от kkepik
-                    </Badge>
-                  )}
-                  <span className={`font-semibold ${isToday ? 'text-primary-400' : 'text-dark-text'}`}>{date.getDate()}</span>
-                </div>
-              </div>
-              {day.isHoliday && (
-                <Badge variant="warning" className="mb-2">Выходной</Badge>
-              )}
-              <div className="space-y-2">
-                {day.lessons.length > 0 ? (
-                  day.lessons.map((lesson, i) => {
-                    const lessonMarks = lessonMarksMap.get(i) ?? [];
-                    const hasAbsence = lessonMarks.some((e) => e.absenceType);
-                    return (
-                      <div key={`${day.date}-${i}`} className="p-3 rounded-xl bg-dark-bg border border-dark-border">
-                        <div className="flex items-center gap-2 mb-1">
-                          <Badge variant="primary">
-                            {_formatTime(lesson.startTime)} - {_formatTime(lesson.endTime)}
-                          </Badge>
-                        </div>
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="font-medium text-dark-text line-clamp-1 flex-1 min-w-0">{lesson.name}</p>
-                          {/* Оценки дня по этому предмету цветными цифрами */}
-                          {lessonMarks.length > 0 && (
-                            <span className="flex flex-wrap items-center gap-1 shrink-0 leading-none mt-0.5">
-                              {lessonMarks.flatMap((entry, ei) => [
-                                ...entry.markValues.map((mark, mi) => (
-                                  <span
-                                    key={`m-${ei}-${mi}`}
-                                    className={`text-base font-bold ${markDigitClass(mark)}`}
-                                    title={`${entry.subjectName}: оценка ${getMarkValue(mark)}`}
-                                  >
-                                    {getMarkValue(mark)}
-                                  </span>
-                                )),
-                                entry.absenceType && (
-                                  <span
-                                    key={`a-${ei}`}
-                                    className={`text-xs font-bold px-1.5 py-0.5 rounded-full border ${
-                                      entry.absenceType === 'IsAbsentByNotValidReason'
-                                        ? 'text-red-400 border-red-400/50'
-                                        : 'text-sky-400 border-sky-400/50'
-                                    }`}
-                                    title={entry.absenceType === 'IsAbsentByNotValidReason' ? 'Неявка (неув.)' : 'Неявка (ув.)'}
-                                  >
-                                    Неявка
-                                  </span>
-                                ),
-                              ])}
-                            </span>
-                          )}
-                        </div>
-                        {lesson.classroom && lesson.classroom.name && (
-                          <RoomButton
-                            roomName={lesson.classroom.name}
-                            lessonName={lesson.name}
-                            teacherName={teacherShort(lesson.teacher)}
-                          />
-                        )}
-                        {lesson.teacher && (
-                          <p className="text-xs text-dark-textMuted">{teacherShort(lesson.teacher)}</p>
-                        )}
-                        {hasAbsence && (
-                          <p className={`text-[11px] mt-0.5 ${lessonMarks.every((e) => e.absenceType === 'IsAbsentByNotValidReason') ? 'text-red-400' : 'text-sky-400'}`}>
-                            {lessonMarks.some((e) => e.absenceType === 'IsAbsentByNotValidReason') ? 'Неявка (неув.)' : 'Неявка (ув.)'}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })
-                ) : (
-                  <p className="text-dark-textMuted text-center py-6 text-sm">Пар нет</p>
-                )}
-              </div>
-
-              {/* Оценки/неявки, чьи предметы не нашлись среди уроков этого дня */}
-              {unmatchedMarks.length > 0 && (
-                <div className="mt-2 pt-2 border-t border-dark-border">
-                  <p className="text-[10px] uppercase tracking-wide text-dark-textMuted mb-1">Оценки за день</p>
-                  <div className="space-y-1">
-                    {unmatchedMarks.map((entry, ei) => (
-                      <div key={ei} className="flex items-center justify-between gap-2 text-xs">
-                        <span className="text-dark-textMuted truncate min-w-0">{entry.subjectName}</span>
-                        <span className="flex items-center gap-1 shrink-0 leading-none">
-                          {entry.markValues.map((mark, mi) => (
-                            <span key={mi} className={`text-sm font-bold ${markDigitClass(mark)}`} title={`Оценка ${getMarkValue(mark)}`}>
-                              {getMarkValue(mark)}
-                            </span>
-                          ))}
-                          {entry.markValues.length === 0 && entry.absenceType && (
-                            <span className={`text-[11px] font-bold ${absenceClass(entry.absenceType)}`}>Н</span>
-                          )}
-                        </span>
-                      </div>
-                    ))}
+              return (
+                <Card
+                  key={day.date}
+                  variant="hover"
+                  id={`schedule-day-${dayIso}`}
+                  className={`relative scroll-mt-20 ${isToday ? 'ring-2 ring-primary-500' : ''} ${isHighlighted ? 'ring-2 ring-amber-400/70' : ''}`}
+                >
+                  <div className={`flex items-center justify-between mb-3 ${isToday ? 'text-primary-400' : ''}`}>
+                    <span className="text-sm font-medium text-dark-textMuted">{dayNames[date.getDay()]}</span>
+                    <div className="flex items-center gap-2">
+                      {day.source === 'kkepik' && (
+                        <Badge variant="primary" className="text-[10px]">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse inline-block mr-1" />
+                          от kkepik
+                        </Badge>
+                      )}
+                      <span className={`font-semibold ${isToday ? 'text-primary-400' : 'text-dark-text'}`}>{date.getDate()}</span>
+                    </div>
                   </div>
-                </div>
-              )}
-            </Card>
-          );
-        })}
-      </div>
+                  {day.isHoliday && (
+                    <Badge variant="warning" className="mb-2">Выходной</Badge>
+                  )}
+                  <div className="space-y-2">
+                    {day.lessons.length > 0 ? (
+                      day.lessons.map((lesson, i) => {
+                        const lessonMarks = lessonMarksMap.get(i) ?? [];
+                        const hasAbsence = lessonMarks.some((e) => e.absenceType);
+                        return (
+                          <div key={`${day.date}-${i}`} className="p-3 rounded-xl bg-dark-bg border border-dark-border">
+                            <div className="flex items-center gap-2 mb-1">
+                              <Badge variant="primary">
+                                {_formatTime(lesson.startTime)} - {_formatTime(lesson.endTime)}
+                              </Badge>
+                            </div>
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="font-medium text-dark-text line-clamp-1 flex-1 min-w-0">{lesson.name}</p>
+                              {/* Оценки дня по этому предмету цветными цифрами */}
+                              {lessonMarks.length > 0 && (
+                                <span className="flex flex-wrap items-center gap-1 shrink-0 leading-none mt-0.5">
+                                  {lessonMarks.flatMap((entry, ei) => [
+                                    ...entry.markValues.map((mark, mi) => (
+                                      <span
+                                        key={`m-${ei}-${mi}`}
+                                        className={`text-base font-bold ${markDigitClass(mark)}`}
+                                        title={`${entry.subjectName}: оценка ${getMarkValue(mark)}`}
+                                      >
+                                        {getMarkValue(mark)}
+                                      </span>
+                                    )),
+                                    entry.absenceType && (
+                                      <span
+                                        key={`a-${ei}`}
+                                        className={`text-xs font-bold px-1.5 py-0.5 rounded-full border ${
+                                          entry.absenceType === 'IsAbsentByNotValidReason'
+                                            ? 'text-red-400 border-red-400/50'
+                                            : 'text-sky-400 border-sky-400/50'
+                                        }`}
+                                        title={entry.absenceType === 'IsAbsentByNotValidReason' ? 'Неявка (неув.)' : 'Неявка (ув.)'}
+                                      >
+                                        Неявка
+                                      </span>
+                                    ),
+                                  ])}
+                                </span>
+                              )}
+                            </div>
+                            {lesson.classroom && lesson.classroom.name && (
+                              <RoomButton
+                                roomName={lesson.classroom.name}
+                                lessonName={lesson.name}
+                                teacherName={teacherShort(lesson.teacher)}
+                              />
+                            )}
+                            {lesson.teacher && (
+                              <p className="text-xs text-dark-textMuted">{teacherShort(lesson.teacher)}</p>
+                            )}
+                            {hasAbsence && (
+                              <p className={`text-[11px] mt-0.5 ${lessonMarks.every((e) => e.absenceType === 'IsAbsentByNotValidReason') ? 'text-red-400' : 'text-sky-400'}`}>
+                                {lessonMarks.some((e) => e.absenceType === 'IsAbsentByNotValidReason') ? 'Неявка (неув.)' : 'Неявка (ув.)'}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <p className="text-dark-textMuted text-center py-6 text-sm">Пар нет</p>
+                    )}
+                  </div>
+
+                  {/* Оценки/неявки, чьи предметы не нашлись среди уроков этого дня */}
+                  {unmatchedMarks.length > 0 && (
+                    <div className="mt-2 pt-2 border-t border-dark-border">
+                      <p className="text-[10px] uppercase tracking-wide text-dark-textMuted mb-1">Оценки за день</p>
+                      <div className="space-y-1">
+                        {unmatchedMarks.map((entry, ei) => (
+                          <div key={ei} className="flex items-center justify-between gap-2 text-xs">
+                            <span className="text-dark-textMuted truncate min-w-0">{entry.subjectName}</span>
+                            <span className="flex items-center gap-1 shrink-0 leading-none">
+                              {entry.markValues.map((mark, mi) => (
+                                <span key={mi} className={`text-sm font-bold ${markDigitClass(mark)}`} title={`Оценка ${getMarkValue(mark)}`}>
+                                  {getMarkValue(mark)}
+                                </span>
+                              ))}
+                              {entry.markValues.length === 0 && entry.absenceType && (
+                                <span className={`text-[11px] font-bold ${absenceClass(entry.absenceType)}`}>Н</span>
+                              )}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </Card>
+              );
+            })}
+          </div>
+        </>
+      )}
     </div>
   );
 }

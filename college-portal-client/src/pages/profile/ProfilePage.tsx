@@ -405,42 +405,28 @@ export function ProfilePage() {
     onError: (err) => notifyFailure(err, 'Не удалось пересчитать оценки'),
   });
 
-  if (isLoading) {
-    return <FunLoader pool={PROFILE} label="Загрузка профиля" />;
-  }
+  function renderProfile() {
+    if (isLoading) {
+      return <FunLoader pool={PROFILE} label="Загрузка профиля" />;
+    }
 
-  if (error || !profile) {
+    if (error || !profile) {
+      return (
+        <Card>
+          <CardContent className="py-10 text-center text-dark-textMuted">
+            Не удалось загрузить профиль
+          </CardContent>
+        </Card>
+      );
+    }
+
+    const contacts = [
+      profile.telegramUserName && { label: 'Telegram', value: `@${profile.telegramUserName.replace(/^@+/, '')}` },
+      profile.phoneNumber && { label: 'Телефон', value: profile.phoneNumber },
+      profile.email && { label: 'Почта', value: profile.email },
+    ].filter(Boolean) as Array<{ label: string; value: string }>;
+
     return (
-      <Card>
-        <CardContent className="py-10 text-center text-dark-textMuted">
-          Не удалось загрузить профиль
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const contacts = [
-    profile.telegramUserName && { label: 'Telegram', value: `@${profile.telegramUserName.replace(/^@+/, '')}` },
-    profile.phoneNumber && { label: 'Телефон', value: profile.phoneNumber },
-    profile.email && { label: 'Почта', value: profile.email },
-  ].filter(Boolean) as Array<{ label: string; value: string }>;
-
-  return (
-    <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-4">
-      {!isAdminView && (
-        <TabsList>
-          <TabsTrigger value="profile">Профиль</TabsTrigger>
-          <TabsTrigger value="settings">Настройки</TabsTrigger>
-          <TabsTrigger value="referrals">Рефералы</TabsTrigger>
-        </TabsList>
-      )}
-      <TabsContent value="referrals" className="space-y-6">
-        <ReferralTab />
-      </TabsContent>
-      <TabsContent value="settings" className="space-y-6">
-        <CosmeticsTab />
-      </TabsContent>
-      <TabsContent value="profile">
         <div className="space-y-6">
       {isAdminView && (
         <div className="flex items-center gap-2">
@@ -777,6 +763,26 @@ export function ProfilePage() {
 
       <Lightbox src={previewAvatar} alt="Фото профиля" onClose={() => setPreviewAvatar(null)} />
         </div>
+    );
+  }
+
+  return (
+    <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-4">
+      {!isAdminView && (
+        <TabsList>
+          <TabsTrigger value="profile">Профиль</TabsTrigger>
+          <TabsTrigger value="settings">Настройки</TabsTrigger>
+          <TabsTrigger value="referrals">Рефералы</TabsTrigger>
+        </TabsList>
+      )}
+      <TabsContent value="referrals" className="space-y-6">
+        <ReferralTab />
+      </TabsContent>
+      <TabsContent value="settings" className="space-y-6">
+        <CosmeticsTab />
+      </TabsContent>
+      <TabsContent value="profile">
+        {renderProfile()}
       </TabsContent>
     </Tabs>
   );

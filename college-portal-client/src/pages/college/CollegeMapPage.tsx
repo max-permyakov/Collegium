@@ -228,10 +228,6 @@ export function CollegeMapPage() {
     setForm({ ...form, x, y });
   };
 
-  if (isLoading) {
-    return <FunLoader pool={COLLEGE} label="Загрузка карты колледжа" />;
-  }
-
   const showMap = map && (map.auditoriums.length > 0 || isFormMode);
 
   return (
@@ -254,147 +250,153 @@ export function CollegeMapPage() {
         )}
       </div>
 
-      {!isFormMode && map && map.buildings.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => { setBuildingFilter(null); setFloorFilter(null); }}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${buildingFilter === null ? 'bg-primary-500/20 text-primary-400' : 'text-dark-textMuted hover:text-dark-text'}`}
-          >
-            Все корпуса
-          </button>
-          {map.buildings.map((b) => (
-            <button
-              key={b.id}
-              onClick={() => { setBuildingFilter(b.id); setFloorFilter(null); }}
-              className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${buildingFilter === b.id ? 'bg-primary-500/20 text-primary-400' : 'text-dark-textMuted hover:text-dark-text'}`}
-            >
-              {b.name}
-              <span className="text-xs text-dark-textMuted ml-1">({b.auditoriumCount})</span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {!isFormMode && map && (floors.values.length > 0 || floors.hasNone) && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-dark-textMuted uppercase tracking-wide">Этаж:</span>
-          <button
-            onClick={() => setFloorFilter(null)}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${floorFilter === null ? 'bg-primary-500/20 text-primary-400' : 'text-dark-textMuted hover:text-dark-text'}`}
-          >
-            Все
-          </button>
-          {floors.values.map((f) => (
-            <button
-              key={f}
-              onClick={() => setFloorFilter(f)}
-              className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${floorFilter === f ? 'bg-primary-500/20 text-primary-400' : 'text-dark-textMuted hover:text-dark-text'}`}
-            >
-              {f}
-            </button>
-          ))}
-          {floors.hasNone && (
-            <button
-              onClick={() => setFloorFilter('none')}
-              className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${floorFilter === 'none' ? 'bg-primary-500/20 text-primary-400' : 'text-dark-textMuted hover:text-dark-text'}`}
-            >
-              Без этажа
-            </button>
-          )}
-        </div>
-      )}
-
-      {!showMap ? (
-        <Card variant="hover" className="text-center py-16">
-          <CardContent>
-            <p className="text-lg font-semibold text-dark-text mb-1">Аудитории ещё не добавлены</p>
-            <p className="text-dark-textMuted text-sm">
-              Администратор может добавить корпуса и аудитории в панели администратора.
-            </p>
-          </CardContent>
-        </Card>
+      {isLoading ? (
+        <FunLoader compact pool={COLLEGE} label="Загрузка карты колледжа" />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-          {/* On small screens the map sticks to the top while the form is
-              open, so both the map and the form stay visible. */}
-          <div
-            className={
-              form
-                ? 'sticky top-0 z-20 max-h-[45vh] overflow-y-auto rounded-2xl bg-dark-bg lg:max-h-none lg:z-auto lg:overflow-visible lg:bg-transparent'
-                : undefined
-            }
-          >
-            <CollegeMap
-              map={map!}
-              selectedId={selectedId}
-              highlightIds={highlightIds}
-              activeBuildingId={buildingFilter}
-              activeFloor={floorFilter}
-              onSelect={handleSelect}
-              previewRect={form ? { x: form.x, y: form.y, width: form.width, height: form.height, label: form.number || '?' } : null}
-              onMapClick={form ? handleMapClick : undefined}
-              onPreviewDrag={form ? handlePreviewDrag : undefined}
-              viewportClassName={form ? '[--map-max-h:45vh] lg:[--map-max-h:72vh]' : undefined}
-            />
-          </div>
+        <>
+          {!isFormMode && map && map.buildings.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => { setBuildingFilter(null); setFloorFilter(null); }}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${buildingFilter === null ? 'bg-primary-500/20 text-primary-400' : 'text-dark-textMuted hover:text-dark-text'}`}
+              >
+                Все корпуса
+              </button>
+              {map.buildings.map((b) => (
+                <button
+                  key={b.id}
+                  onClick={() => { setBuildingFilter(b.id); setFloorFilter(null); }}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${buildingFilter === b.id ? 'bg-primary-500/20 text-primary-400' : 'text-dark-textMuted hover:text-dark-text'}`}
+                >
+                  {b.name}
+                  <span className="text-xs text-dark-textMuted ml-1">({b.auditoriumCount})</span>
+                </button>
+              ))}
+            </div>
+          )}
 
-          <div className="space-y-4">
-            {form ? (
-              <AuditoriumForm
-                form={form}
-                onChange={setForm}
-                buildings={map?.buildings ?? []}
-                disciplines={disciplines}
-                teachers={teachers}
-                onSubmit={() => saveMutation.mutate()}
-                onCancel={closeForm}
-                isPending={saveMutation.isPending}
-                error={formError}
-                submitLabel={editing ? 'Сохранить' : 'Добавить на карту'}
-                hint={
-                  isAddMode
-                    ? 'Кликните по карте, чтобы указать расположение новой аудитории.'
-                    : 'Кликните по карте, чтобы переместить аудиторию.'
+          {!isFormMode && map && (floors.values.length > 0 || floors.hasNone) && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-dark-textMuted uppercase tracking-wide">Этаж:</span>
+              <button
+                onClick={() => setFloorFilter(null)}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${floorFilter === null ? 'bg-primary-500/20 text-primary-400' : 'text-dark-textMuted hover:text-dark-text'}`}
+              >
+                Все
+              </button>
+              {floors.values.map((f) => (
+                <button
+                  key={f}
+                  onClick={() => setFloorFilter(f)}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${floorFilter === f ? 'bg-primary-500/20 text-primary-400' : 'text-dark-textMuted hover:text-dark-text'}`}
+                >
+                  {f}
+                </button>
+              ))}
+              {floors.hasNone && (
+                <button
+                  onClick={() => setFloorFilter('none')}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${floorFilter === 'none' ? 'bg-primary-500/20 text-primary-400' : 'text-dark-textMuted hover:text-dark-text'}`}
+                >
+                  Без этажа
+                </button>
+              )}
+            </div>
+          )}
+
+          {!showMap ? (
+            <Card variant="hover" className="text-center py-16">
+              <CardContent>
+                <p className="text-lg font-semibold text-dark-text mb-1">Аудитории ещё не добавлены</p>
+                <p className="text-dark-textMuted text-sm">
+                  Администратор может добавить корпуса и аудитории в панели администратора.
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+              {/* On small screens the map sticks to the top while the form is
+                  open, so both the map and the form stay visible. */}
+              <div
+                className={
+                  form
+                    ? 'sticky top-0 z-20 max-h-[45vh] overflow-y-auto rounded-2xl bg-dark-bg lg:max-h-none lg:z-auto lg:overflow-visible lg:bg-transparent'
+                    : undefined
                 }
-              />
-            ) : (
-              <>
-                <Card variant="hover">
-                  <CardContent>
-                    <MapSearch
-                      value={query}
-                      onChange={setQuery}
-                      onSubmit={handleSearch}
-                      onClear={handleClear}
-                      loading={searchLoading}
-                      results={searchResult?.auditoriums ?? null}
-                      error={searchError}
-                      onPick={(a) => handlePick(a.id)}
-                    />
-                  </CardContent>
-                </Card>
+              >
+                <CollegeMap
+                  map={map!}
+                  selectedId={selectedId}
+                  highlightIds={highlightIds}
+                  activeBuildingId={buildingFilter}
+                  activeFloor={floorFilter}
+                  onSelect={handleSelect}
+                  previewRect={form ? { x: form.x, y: form.y, width: form.width, height: form.height, label: form.number || '?' } : null}
+                  onMapClick={form ? handleMapClick : undefined}
+                  onPreviewDrag={form ? handlePreviewDrag : undefined}
+                  viewportClassName={form ? '[--map-max-h:45vh] lg:[--map-max-h:72vh]' : undefined}
+                />
+              </div>
 
-                <AuditoriumPanel auditorium={selected} />
+              <div className="space-y-4">
+                {form ? (
+                  <AuditoriumForm
+                    form={form}
+                    onChange={setForm}
+                    buildings={map?.buildings ?? []}
+                    disciplines={disciplines}
+                    teachers={teachers}
+                    onSubmit={() => saveMutation.mutate()}
+                    onCancel={closeForm}
+                    isPending={saveMutation.isPending}
+                    error={formError}
+                    submitLabel={editing ? 'Сохранить' : 'Добавить на карту'}
+                    hint={
+                      isAddMode
+                        ? 'Кликните по карте, чтобы указать расположение новой аудитории.'
+                        : 'Кликните по карте, чтобы переместить аудиторию.'
+                    }
+                  />
+                ) : (
+                  <>
+                    <Card variant="hover">
+                      <CardContent>
+                        <MapSearch
+                          value={query}
+                          onChange={setQuery}
+                          onSubmit={handleSearch}
+                          onClear={handleClear}
+                          loading={searchLoading}
+                          results={searchResult?.auditoriums ?? null}
+                          error={searchError}
+                          onPick={(a) => handlePick(a.id)}
+                        />
+                      </CardContent>
+                    </Card>
 
-                {selected && canManageMap && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => navigate(`/college-info/map?edit=${selected.id}`)}
-                  >
-                    Редактировать аудиторию
-                  </Button>
+                    <AuditoriumPanel auditorium={selected} />
+
+                    {selected && canManageMap && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => navigate(`/college-info/map?edit=${selected.id}`)}
+                      >
+                        Редактировать аудиторию
+                      </Button>
+                    )}
+
+                    {buildingFilter && (
+                      <Button variant="ghost" size="sm" onClick={() => setBuildingFilter(null)}>
+                        Показать все корпуса
+                      </Button>
+                    )}
+                  </>
                 )}
-
-                {buildingFilter && (
-                  <Button variant="ghost" size="sm" onClick={() => setBuildingFilter(null)}>
-                    Показать все корпуса
-                  </Button>
-                )}
-              </>
-            )}
-          </div>
-        </div>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
