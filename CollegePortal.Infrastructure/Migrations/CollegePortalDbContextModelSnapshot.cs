@@ -86,6 +86,32 @@ namespace CollegePortal.Infrastructure.Migrations
                     b.ToTable("AdminAuditLogs");
                 });
 
+            modelBuilder.Entity("CollegePortal.Domain.Entities.AgentTurn", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Answer")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("UserId", "RequestId");
+
+                    b.HasIndex("UserId", "CreatedAt");
+
+                    b.ToTable("AgentTurns");
+                });
+
             modelBuilder.Entity("CollegePortal.Domain.Entities.Announcement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2065,6 +2091,15 @@ namespace CollegePortal.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("AdminUser");
+                });
+
+            modelBuilder.Entity("CollegePortal.Domain.Entities.AgentTurn", b =>
+                {
+                    b.HasOne("CollegePortal.Domain.Entities.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("CollegePortal.Domain.Entities.Announcement", b =>

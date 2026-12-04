@@ -62,6 +62,7 @@ const ClubsPage = lazy(loadClubsPage);
 const ClubDetailPage = lazy(loadClubDetailPage);
 const ChatsPage = lazy(loadChatsPage);
 const ChatDetailPage = lazy(loadChatDetailPage);
+const CapAgentPage = lazy(() => import('./pages/chats/CapAgentPage'));
 const SharePage = lazy(loadSharePage);
 const CollegeInfoPage = lazy(loadCollegeInfoPage);
 const CollegeMapPage = lazy(loadCollegeMapPage);
@@ -247,6 +248,7 @@ function AppRoutes() {
         {/* Старый адрес кружка: чат кружка живёт внутри вкладки чатов. */}
         <Route path="clubs/:clubId" element={<ClubChatRedirect />} />
         <Route path="chats" element={<ChatsPage />}>
+          <Route path="agent" element={<CapAgentPage />} />
           <Route path=":chatId" element={<ChatDetailPage />} />
           {/* Кружок в той же правой панели: слева список, справа чат. */}
           <Route path="club/:clubId" element={<ClubDetailPage />} />

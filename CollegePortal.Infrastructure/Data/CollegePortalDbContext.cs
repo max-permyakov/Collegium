@@ -39,6 +39,7 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
     public DbSet<Chat> Chats => Set<Chat>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<ChatUpload> ChatUploads => Set<ChatUpload>();
+    public DbSet<AgentTurn> AgentTurns => Set<AgentTurn>();
     public DbSet<UserAchievement> UserAchievements => Set<UserAchievement>();
     public DbSet<Referral> Referrals => Set<Referral>();
     public DbSet<UserPurchase> UserPurchases => Set<UserPurchase>();
@@ -58,6 +59,13 @@ public class CollegePortalDbContext : IdentityDbContext<ApplicationUser, Identit
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        builder.Entity<AgentTurn>(entity =>
+        {
+            entity.HasKey(t => new { t.UserId, t.RequestId });
+            entity.HasIndex(t => new { t.UserId, t.CreatedAt });
+            entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(t => t.UserId);
+        });
 
         builder.Entity<TeacherReview>(entity =>
         {

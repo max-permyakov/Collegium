@@ -76,7 +76,8 @@ export function ChatsPage() {
   // Открытый кружок в правой панели (роут /chats/club/:clubId).
   const clubChatMatch = matchPath({ path: '/chats/club/:clubId' }, location.pathname);
   const openClubId = clubChatMatch?.params.clubId ?? null;
-  const paneOpened = Boolean(chatId) || Boolean(openClubId);
+  const agentOpen = Boolean(matchPath('/chats/agent', location.pathname));
+  const paneOpened = Boolean(chatId) || Boolean(openClubId) || agentOpen;
 
   const setTab = (next: 'chats' | 'clubs') => {
     setTabState(next);
@@ -568,6 +569,12 @@ export function ChatsPage() {
               <div className="space-y-1">
                 {renderSpecialRow('Saved', savedChat)}
                 {renderSpecialRow('Support', supportChat)}
+                <Link to="/chats/agent" aria-current={agentOpen ? 'page' : undefined}
+                  className={`flex items-center gap-3 p-3 rounded-xl hover:bg-dark-border/60 ${agentOpen ? 'bg-dark-border/60' : ''}`}>
+                  <span aria-hidden="true" className="grid place-items-center w-10 h-10 rounded-full bg-primary-500/15">🧢</span>
+                  <span><span className="block font-medium">Агент в кепке</span>
+                    <span className="block text-xs text-dark-textMuted">Локальный ИИ-помощник</span></span>
+                </Link>
               </div>
             )}
 

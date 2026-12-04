@@ -60,6 +60,8 @@ services:
       PushServiceClient__Subject: ${PUSH_VAPID_SUBJECT:-mailto:admin@example.com}
       DataProtection__KeysPath: /keys
       Chat__FilesRoot: /data/chat-files
+      CapAgent__Endpoint: ${CAP_AGENT_ENDPOINT:-}
+      CapAgent__ApiKey: ${CAP_AGENT_API_KEY:-}
       Knowledge__FilesRoot: /data/knowledge-files
       Referrals__RewardsRoot: /data/rewards
       Database__AutoMigrate: "true"

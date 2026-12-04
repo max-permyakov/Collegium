@@ -40,6 +40,7 @@ public class Program
         builder.Services.AddEndpointsApiExplorer();
         builder.Services.AddSwaggerGen();
         builder.Services.AddMemoryCache();
+        builder.Services.AddHttpClient("cap-agent", client => client.Timeout = TimeSpan.FromSeconds(110));
 
         // Compress JSON responses — some payloads (e.g. /admin/users) are large
         // and mobile clients time out without gzip/brotli.
@@ -69,6 +70,11 @@ public class Program
         builder.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddConcurrencyLimiter("cap-agent", limiter =>
+            {
+                limiter.PermitLimit = 1;
+                limiter.QueueLimit = 0;
+            });
             options.AddPolicy("auth", httpContext =>
                 RateLimitPartition.GetFixedWindowLimiter(
                     partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
