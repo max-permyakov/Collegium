@@ -4,7 +4,6 @@ using CollegePortal.Application.Services;
 using CollegePortal.Domain.Entities;
 using CollegePortal.Infrastructure.Data;
 using CollegePortal.Infrastructure.ExternalApis.Diary;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -17,7 +16,6 @@ public class AdminService : IAdminService
     private readonly CollegePortalDbContext _dbContext;
     private readonly IDiaryApiClient _diaryApiClient;
     private readonly IProfileService _profileService;
-    private readonly IDataProtector _diaryProtector;
     private readonly ILogger<AdminService> _logger;
 
     public AdminService(
@@ -25,49 +23,22 @@ public class AdminService : IAdminService
         CollegePortalDbContext dbContext,
         IDiaryApiClient diaryApiClient,
         IProfileService profileService,
-        IDataProtectionProvider dataProtectionProvider,
         ILogger<AdminService> logger)
     {
         _userManager = userManager;
         _dbContext = dbContext;
         _diaryApiClient = diaryApiClient;
         _profileService = profileService;
-        _diaryProtector = dataProtectionProvider.CreateProtector("DiaryIntegration");
         _logger = logger;
     }
 
    
-    public async Task<DiaryCredentialsDto?> GetDiaryCredentialsAsync(Guid targetUserId, CancellationToken ct = default)
-    {
-        var profile = await _dbContext.StudentProfiles
-            .AsNoTracking()
-            .FirstOrDefaultAsync(sp => sp.UserId == targetUserId, ct);
-        if (profile == null)
-            return null;
-
-        string? passwordHash = null;
-        if (!string.IsNullOrEmpty(profile.DiaryPasswordHash))
-        {
-            try
-            {
-                passwordHash = _diaryProtector.Unprotect(profile.DiaryPasswordHash);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to unprotect diary password hash for user {UserId}", targetUserId);
-            }
-        }
-
-        return new DiaryCredentialsDto(
-            Found: true,
-            DiaryLogin: profile.DiaryLogin,
-            PasswordHash: passwordHash,
-            LinkedAt: profile.DiaryLinkedAt,
-            LastSyncedAt: profile.DiaryLastSyncedAt,
-            ExternalStudentId: profile.ExternalStudentId,
-            NotStudent: profile.ExternalStudentId == 0
-        );
-    }
+    public Task<DiaryCredentialsDto?> GetDiaryCredentialsAsync(Guid targetUserId, CancellationToken ct = default) =>
+        _dbContext.StudentProfiles.AsNoTracking()
+            .Where(profile => profile.UserId == targetUserId)
+            .Select(profile => new DiaryCredentialsDto(profile.DiaryLinkedAt, profile.DiaryLastSyncedAt,
+                profile.ExternalStudentId == 0))
+            .SingleOrDefaultAsync(ct);
 
     public async Task<AdminUsersPageDto> GetUsersAsync(
         int page,

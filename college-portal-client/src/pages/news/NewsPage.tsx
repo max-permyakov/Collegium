@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { newsApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { Card, CardHeader, CardContent } from '../../components/ui/Card';
@@ -23,6 +23,7 @@ export function NewsPage() {
   const isDetail = !!params.id;
   const { user, hasPermission } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const listCacheKey = `news:list:${user?.studentProfile?.studyGroupId ?? 'all'}`;
   const detailCacheKey = params.id ? `news:detail:${params.id}` : '';
@@ -33,7 +34,14 @@ export function NewsPage() {
   const [detail, setDetail] = useState<Announcement | null>(cachedDetail ?? null);
   const [isLoading, setIsLoading] = useState(!cachedNews && !cachedDetail);
   const [error, setError] = useState('');
-  const [viewNews, setViewNews] = useState<AnnouncementListItem | null>(null);
+  const [paramsQuery, setParamsQuery] = useSearchParams();
+  const selectedId = paramsQuery.get('item');
+  const viewNews = news.find(item => item.id === selectedId) ?? null;
+  const setViewNews = (item: AnnouncementListItem | null) => {
+    if (item) setParamsQuery({ item: item.id }, { state: { openedFromFeed: true } });
+    else if (location.state?.openedFromFeed) navigate(-1);
+    else setParamsQuery({}, { replace: true });
+  };
   const [editingNews, setEditingNews] = useState(false);
   const [editForm, setEditForm] = useState({ title: '', body: '', imageUrl: null as string | null });
   const [editError, setEditError] = useState('');

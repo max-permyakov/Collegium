@@ -1,43 +1,20 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { assignmentsApi } from '../../services/api';
+import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useAssignments } from '../../hooks/useStudyData';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { formatMoscowDate } from '../../utils/datetime';
 import { shortName } from '../../utils/names';
-import { pageCache } from '../../utils/pageCache';
 import { FunLoader } from '../../components/ambient/FunLoader';
 import { ASSIGNMENTS } from '../../components/ambient/loadPhrases';
-import type { AssignmentListItem } from '../../types';
-
-const CACHE_KEY = 'assignments:list';
 
 export function AssignmentsPage() {
-  const cachedAssignments = pageCache.get<AssignmentListItem[]>(CACHE_KEY);
-  const [assignments, setAssignments] = useState<AssignmentListItem[]>(cachedAssignments ?? []);
-  const [isLoading, setIsLoading] = useState(!cachedAssignments);
-  const [error, setError] = useState('');
+  const [params, setParams] = useSearchParams();
+  const selectedId = params.get('id');
+  const query = useAssignments();
+  const assignments = query.data ?? [];
   const [filter, setFilter] = useState<'all' | 'active' | 'overdue'>('all');
-
-  const loadAssignments = async () => {
-    setIsLoading(!pageCache.get(CACHE_KEY));
-    setError('');
-    try {
-      const response = await assignmentsApi.getMyAssignments();
-      const items = response.data || [];
-      pageCache.set(CACHE_KEY, items);
-      setAssignments(items);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Не удалось загрузить задания');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadAssignments();
-  }, []);
 
   const filteredAssignments = assignments.filter(a => {
     const isOverdue = new Date(a.dueAt) < new Date();
@@ -56,15 +33,15 @@ export function AssignmentsPage() {
     return diff;
   };
 
-  if (isLoading) {
+  if (query.isLoading) {
     return <FunLoader pool={ASSIGNMENTS} label="Загрузка заданий" />;
   }
 
-  if (error) {
+  if (query.isError && !query.data) {
     return (
       <Card variant="hover" className="text-center py-12">
-        <div className="text-red-400 mb-4">{error}</div>
-        <Button onClick={loadAssignments}>Попробовать снова</Button>
+        <div className="text-red-400 mb-4">Не удалось загрузить задания</div>
+        <Button onClick={() => void query.refetch()}>Попробовать снова</Button>
       </Card>
     );
   }
@@ -96,20 +73,7 @@ export function AssignmentsPage() {
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card variant="hover" className="p-4 text-center">
-          <p className="text-2xl font-bold text-dark-text">{stats.total}</p>
-          <p className="text-sm text-dark-textMuted">Всего заданий</p>
-        </Card>
-        <Card variant="hover" className="p-4 text-center">
-          <p className="text-2xl font-bold text-emerald-400">{stats.active}</p>
-          <p className="text-sm text-dark-textMuted">Активных</p>
-        </Card>
-        <Card variant="hover" className="p-4 text-center">
-          <p className="text-2xl font-bold text-red-400">{stats.overdue}</p>
-          <p className="text-sm text-dark-textMuted">Просроченных</p>
-        </Card>
-      </div>
+      <p className="text-sm text-dark-textMuted">Активных {stats.active} · С истёкшим сроком {stats.overdue}</p>
 
       <Card variant="hover">
         <CardHeader className="flex flex-row items-center justify-between">
@@ -123,7 +87,8 @@ export function AssignmentsPage() {
                 const daysLeft = _getDaysLeft(assignment.dueAt);
 
                 return (
-                  <Link key={assignment.id} to="/assignments" className="block">
+                  <div key={assignment.id}>
+                    <button type="button" aria-expanded={selectedId === assignment.id} className="block w-full text-left" onClick={() => setParams(selectedId === assignment.id ? {} : { id: assignment.id })}>
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 rounded-xl bg-dark-bg border border-dark-border hover:border-primary-500/50 transition-colors group">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
@@ -146,7 +111,9 @@ export function AssignmentsPage() {
                         </svg>
                       </div>
                     </div>
-                  </Link>
+                  </button>
+                    {selectedId === assignment.id && <section className="rounded-xl bg-dark-bg p-4"><h4 className="font-semibold">Условие задания</h4><p className="mt-2 whitespace-pre-wrap break-words">{assignment.description}</p></section>}
+                  </div>
                 );
               })}
             </div>

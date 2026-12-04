@@ -57,6 +57,7 @@ export interface ScheduleDay {
   lessons: Lesson[];
   /** 'kkepik' — день заменён актуальным расписанием kkepik; 'diary' — данные электронного дневника. */
   source?: 'kkepik' | 'diary';
+  updatedAt?: string | null;
 }
 
 export interface Lesson {
@@ -275,6 +276,8 @@ export interface UpdateAssignmentDto {
 }
 
 export interface WeekScheduleResponse {
+  diaryUnavailable?: boolean;
+  diaryUpdatedAt?: string | null;
   startDate: string;
   endDate: string;
   days: ScheduleDay[];

@@ -73,14 +73,9 @@ export interface AdminUserDto {
   kepkaCoins?: number;
 }
 
-/** Данные дневникового аккаунта: логин и SHA-256 хеш пароля (только для админов). */
 export interface DiaryCredentialsDto {
-  found: boolean;
-  diaryLogin?: string | null;
-  passwordHash?: string | null;
   linkedAt?: string | null;
   lastSyncedAt?: string | null;
-  externalStudentId?: number | null;
   notStudent: boolean;
 }
 

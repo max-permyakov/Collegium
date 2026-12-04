@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
 import { Card, CardContent } from './ui/Card';
-import { Button } from './ui/Button';
 
 interface DiaryRequiredNoticeProps {
   /** Заголовок и текст можно переопределить для других разделов (например, игр). */
@@ -26,9 +25,7 @@ export function DiaryRequiredNotice({
           <h2 className="text-lg font-semibold text-dark-text mb-1">{title}</h2>
           <p className="text-dark-textMuted max-w-md mx-auto">{text}</p>
         </div>
-        <Link to="/profile">
-          <Button variant="primary">{buttonLabel}</Button>
-        </Link>
+        <Link to="/profile?section=diary" className="btn btn-primary">{buttonLabel}</Link>
       </CardContent>
     </Card>
   );

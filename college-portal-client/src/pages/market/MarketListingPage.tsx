@@ -1,16 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Lightbox } from '../../components/ui/Lightbox';
 import { useAuth } from '../../context/AuthContext';
 import { chatsApi, marketApi } from '../../services/api';
-import { marketCategories, type MarketListing, type MarketReview } from '../../types/market';
+import { describeOffer, marketCategories, type MarketListing, type MarketReview } from '../../types/market';
 import { formatMoscowDate } from '../../utils/datetime';
 import { extractErrorMessage, notifyFailure, notifySuccess } from '../../utils/notify';
 
 export function MarketListingPage() {
   const { listingId = '' } = useParams();
+  const location = useLocation();
   const listing = useQuery({
     queryKey: ['market', 'listing', listingId],
     queryFn: async ({ signal }) => (await marketApi.get(listingId, signal)).data,
@@ -18,7 +19,7 @@ export function MarketListingPage() {
 
   return (
     <div className="space-y-4">
-      <Link to="/market" className="text-sm text-primary-400 hover:underline">← В маркет</Link>
+      <Link to={{ pathname: '/market', search: location.state?.search ?? '', hash: '#listing-' + listingId }} className="text-sm text-primary-400 hover:underline">← В маркет</Link>
       {listing.isPending && <p role="status">Загружаем объявление…</p>}
       {listing.isError && <p className="card" role="alert">Не удалось открыть объявление.</p>}
       {listing.data && <ListingDetails key={listingId} listing={listing.data} />}
@@ -33,10 +34,12 @@ function ListingDetails({ listing }: { listing: MarketListing }) {
   const [preview, setPreview] = useState<{ url: string; alt: string } | null>(null);
   const mine = user?.id === listing.sellerId;
   const chat = useMutation({
-    mutationFn: () => chatsApi.findOrCreate(listing.sellerId),
-    onSuccess: ({ data }) => {
+    mutationFn: (report: boolean) => report ? chatsApi.openSupport() : chatsApi.findOrCreate(listing.sellerId),
+    onSuccess: ({ data }, report) => {
       void queryClient.invalidateQueries({ queryKey: ['chats'] });
-      navigate(`/chats/${data.id}`);
+      const title = (report ? 'Жалоба на объявление «' : 'По объявлению «') + listing.title + '»';
+      const draft = title + '\n' + window.location.origin + '/market/' + listing.id + '\n';
+      navigate('/chats/' + data.id, { state: { chatId: data.id, draft } });
     },
     onError: (error) => notifyFailure(error, 'Не удалось открыть чат.'),
   });
@@ -60,6 +63,8 @@ function ListingDetails({ listing }: { listing: MarketListing }) {
             <time className="text-dark-textMuted" dateTime={listing.createdAt}>{formatMoscowDate(listing.createdAt)}</time>
           </div>
           <h1 className="break-words text-2xl font-bold text-dark-text sm:text-3xl">{listing.title}</h1>
+          <p>{describeOffer(listing)}</p>
+          {!mine && <Button loading={chat.isPending} onClick={() => chat.mutate(false)}>Обсудить в чате</Button>}
           {listing.photoIds.length > 0 && (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {listing.photoIds.map((id, index) => {
@@ -68,7 +73,7 @@ function ListingDetails({ listing }: { listing: MarketListing }) {
                 return (
                   <button type="button" className="rounded-lg focus-visible:outline-2 focus-visible:outline-primary-400"
                     key={id} onClick={() => setPreview({ url, alt })} aria-label={`Увеличить фото ${index + 1}`}>
-                    <img src={url} alt={alt} loading="lazy" className="aspect-video w-full rounded-lg bg-dark-bg object-cover" />
+                    <img src={marketApi.photoUrl(listing.id, id, true)} alt={alt} loading="lazy" className="aspect-video w-full rounded-lg bg-dark-bg object-cover" />
                   </button>
                 );
               })}
@@ -88,7 +93,7 @@ function ListingDetails({ listing }: { listing: MarketListing }) {
           </a>
           {!mine && (
             <div className="flex flex-col gap-2">
-              <Button loading={chat.isPending} onClick={() => chat.mutate()}>Связаться в чате</Button>
+              <Button variant="ghost" loading={chat.isPending} onClick={() => chat.mutate(true)}>Пожаловаться в поддержку</Button>
               {listing.telegramUserName && (
                 <a className="btn btn-secondary px-4 py-2.5" href={`https://t.me/${listing.telegramUserName}`}
                   target="_blank" rel="noopener noreferrer">Написать в Telegram</a>

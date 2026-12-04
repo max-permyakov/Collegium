@@ -24,8 +24,10 @@ public class ScheduleController : ControllerBase
         if (!userId.HasValue)
             return Unauthorized();
 
-        var targetDate = date ?? DateTime.Today;
-        var schedule = await _scheduleService.GetScheduleForDayAsync(userId.Value, targetDate);
+        var targetDate = date ?? DateTime.UtcNow.AddHours(3).Date;
+        ScheduleResponseDto? schedule;
+        try { schedule = await _scheduleService.GetScheduleForDayAsync(userId.Value, targetDate, HttpContext.RequestAborted); }
+        catch (HttpRequestException) { return StatusCode(502, new { message = "Дневник временно недоступен" }); }
         
         if (schedule == null)
             return NotFound(new { message = "Профиль студента не найден или расписание недоступно" });
@@ -40,8 +42,8 @@ public class ScheduleController : ControllerBase
         if (!userId.HasValue)
             return Unauthorized();
 
-        var targetStartDate = startDate ?? DateTime.Today;
-        var schedule = await _scheduleService.GetScheduleForWeekAsync(userId.Value, targetStartDate);
+        var targetStartDate = startDate ?? DateTime.UtcNow.AddHours(3).Date;
+        var schedule = await _scheduleService.GetScheduleForWeekAsync(userId.Value, targetStartDate, HttpContext.RequestAborted);
         
         if (schedule == null)
             return NotFound(new { message = "Профиль студента не найден или расписание недоступно" });
@@ -56,8 +58,8 @@ public class ScheduleController : ControllerBase
         if (string.IsNullOrWhiteSpace(group))
             return BadRequest(new { message = "Не указано название группы" });
 
-        var targetStartDate = startDate ?? DateTime.Today;
-        var schedule = await _scheduleService.GetGroupScheduleForWeekAsync(group, targetStartDate);
+        var targetStartDate = startDate ?? DateTime.UtcNow.AddHours(3).Date;
+        var schedule = await _scheduleService.GetGroupScheduleForWeekAsync(group, targetStartDate, HttpContext.RequestAborted);
         
         if (schedule == null)
             return NotFound(new { message = "Группа не найдена или расписание недоступно" });

@@ -60,8 +60,8 @@ public class MarketController(IMarketService market) : ControllerBase
 
     [HttpGet("{id:guid}/photos/{photoId:guid}")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public async Task<IActionResult> GetPhoto(Guid id, Guid photoId, CancellationToken ct) =>
-        await market.GetPhotoAsync(id, photoId, ct) is { } photo
+    public async Task<IActionResult> GetPhoto(Guid id, Guid photoId, CancellationToken ct, [FromQuery] bool thumbnail = false) =>
+        await market.GetPhotoAsync(id, photoId, ct, thumbnail) is { } photo
             ? File(photo.Content, photo.ContentType)
             : NotFound();
 
@@ -129,7 +129,7 @@ public class MarketController(IMarketService market) : ControllerBase
         try
         {
             var input = new MarketListingInput(form.Title, form.Description, form.Category,
-                form.TelegramUserName, form.Version, form.KeepPhotoIds, photos);
+                form.TelegramUserName, form.Version, form.KeepPhotoIds, photos, form.Format, form.Terms);
             var listingId = await market.SaveAsync(id, userId, input, ct);
             if (!listingId.HasValue)
                 return NotFound();
@@ -161,6 +161,8 @@ public class MarketListingForm
     [StringLength(3000)]
     public string Description { get; set; } = string.Empty;
     public MarketCategory Category { get; set; }
+    public MarketFormat Format { get; set; }
+    public MarketTerms Terms { get; set; }
     [StringLength(33)]
     public string? TelegramUserName { get; set; }
     public Guid? Version { get; set; }

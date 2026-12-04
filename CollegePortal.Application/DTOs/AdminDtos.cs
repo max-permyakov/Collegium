@@ -30,15 +30,7 @@ public record AdminUserDto(
 );
 
 
-public record DiaryCredentialsDto(
-    bool Found,
-    string? DiaryLogin,
-    string? PasswordHash,
-    DateTime? LinkedAt,
-    DateTime? LastSyncedAt,
-    int? ExternalStudentId,
-    bool NotStudent
-);
+public record DiaryCredentialsDto(DateTime? LinkedAt, DateTime? LastSyncedAt, bool NotStudent);
 
 public record AdminUsersPageDto(
     AdminUserDto[] Items,

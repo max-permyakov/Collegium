@@ -31,7 +31,8 @@ public class AssignmentsController : ControllerBase
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(Guid id)
     {
-        var assignment = await _assignmentService.GetByIdAsync(id);
+        if (GetCurrentUserId() is not Guid viewerId) return Unauthorized();
+        var assignment = await _assignmentService.GetByIdAsync(id, viewerId);
         if (assignment == null)
             return NotFound(new { message = "Задание не найдено" });
 

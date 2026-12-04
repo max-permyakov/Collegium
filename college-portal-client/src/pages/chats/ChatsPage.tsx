@@ -90,13 +90,13 @@ export function ChatsPage() {
   const listQuery = useQuery<ChatListItemDto[]>({
     queryKey: ['chats'],
     queryFn: async () => (await chatsApi.list()).data,
-    refetchInterval: LIST_POLL_MS,
+    refetchInterval: tab === 'chats' ? (paneOpened ? 20_000 : LIST_POLL_MS) : false,
   });
 
   const clubsQuery = useQuery<ClubListDto[]>({
     queryKey: ['clubs'],
     queryFn: async () => (await clubsApi.getClubs()).data,
-    refetchInterval: CLUBS_POLL_MS,
+    refetchInterval: tab === 'clubs' ? CLUBS_POLL_MS : false,
   });
 
   const searchQuery = useQuery({
@@ -293,7 +293,7 @@ export function ChatsPage() {
   // Левая панель — список чатов (на телефоне на всю ширину и высоту экрана).
   const chatList = (
     <div
-      className={`flex flex-col min-w-0 min-h-0 overflow-hidden bg-dark-card -mx-4 sm:-mx-6 -mb-20 -mt-4 h-[100dvh] rounded-none border-0 lg:mx-0 lg:mb-0 lg:mt-0 lg:h-full lg:rounded-2xl lg:border lg:border-dark-border ${
+      className={`flex flex-col min-w-0 min-h-0 overflow-hidden bg-dark-card -mx-4 sm:-mx-6 -mt-4 h-[calc(100dvh_-_3.5rem_-_env(safe-area-inset-bottom))] rounded-none border-0 lg:mx-0 lg:mb-0 lg:mt-0 lg:h-full lg:rounded-2xl lg:border lg:border-dark-border ${
         paneOpened ? 'hidden lg:flex' : ''
       }`}
     >

@@ -10,7 +10,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(
   ({ className = '', variant = 'default', padding = 'md', children, ...props }, ref) => {
     const variantClasses = {
       default: 'card',
-      hover: 'card-hover',
+      hover: 'card card-hover',
     };
     const paddingClasses = {
       none: '',

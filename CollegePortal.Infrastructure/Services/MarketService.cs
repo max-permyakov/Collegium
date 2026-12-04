@@ -1,3 +1,4 @@
+using SkiaSharp;
 using System.Text.RegularExpressions;
 using CollegePortal.Application.DTOs;
 using CollegePortal.Application.Services;
@@ -42,6 +43,8 @@ public class MarketService(CollegePortalDbContext db) : IMarketService
         var telegram = input.TelegramUserName?.Trim().TrimStart('@');
         if (title.Length is < 1 or > 120 || description.Length is < 1 or > 3000)
             throw new ArgumentException("Укажите название до 120 символов и описание до 3000 символов.");
+        if (!Enum.IsDefined(input.Format) || !Enum.IsDefined(input.Terms))
+            throw new ArgumentException("Выберите формат и условия из списка.");
         if (!Enum.IsDefined(input.Category))
             throw new ArgumentException("Выберите категорию услуги.");
         if (!string.IsNullOrEmpty(telegram) && !Regex.IsMatch(telegram, @"\A[A-Za-z0-9_]{5,32}\z"))
@@ -53,7 +56,8 @@ public class MarketService(CollegePortalDbContext db) : IMarketService
         {
             Id = Guid.NewGuid(),
             Content = content,
-            ContentType = GetImageType(content)
+            ContentType = GetImageType(content),
+            Thumbnail = CreateThumbnail(content)
         }).ToArray();
 
         var listing = id.HasValue
@@ -73,6 +77,8 @@ public class MarketService(CollegePortalDbContext db) : IMarketService
         listing.Title = title;
         listing.Description = description;
         listing.Category = input.Category;
+        listing.Format = input.Format;
+        listing.Terms = input.Terms;
         listing.TelegramUserName = string.IsNullOrEmpty(telegram) ? null : telegram;
         listing.Version = Guid.NewGuid();
 
@@ -102,10 +108,40 @@ public class MarketService(CollegePortalDbContext db) : IMarketService
         return true;
     }
 
-    public Task<MarketPhotoDto?> GetPhotoAsync(Guid listingId, Guid photoId, CancellationToken ct) =>
-        db.MarketPhotos.AsNoTracking()
-            .Where(x => x.ListingId == listingId && x.Id == photoId && x.Listing.Seller.IsActive)
-            .Select(x => new MarketPhotoDto(x.ContentType, x.Content)).SingleOrDefaultAsync(ct);
+    public async Task<MarketPhotoDto?> GetPhotoAsync(Guid listingId, Guid photoId, CancellationToken ct, bool thumbnail = false)
+    {
+        var photos = db.MarketPhotos.Where(x => x.ListingId == listingId && x.Id == photoId && x.Listing.Seller.IsActive);
+        if (!thumbnail)
+            return await photos.Select(x => new MarketPhotoDto(x.ContentType, x.Content)).SingleOrDefaultAsync(ct);
+
+        var preview = await photos.Select(x => x.Thumbnail).SingleOrDefaultAsync(ct);
+        if (preview is null)
+        {
+            // Older listings acquire a thumbnail on their first catalogue visit.
+            var photo = await photos.SingleOrDefaultAsync(ct);
+            if (photo is null) return null;
+            try { preview = CreateThumbnail(photo.Content); }
+            catch (ArgumentException) { return null; }
+            photo.Thumbnail = preview;
+            await db.SaveChangesAsync(ct);
+        }
+        return new MarketPhotoDto("image/jpeg", preview);
+    }
+
+    private static byte[] CreateThumbnail(byte[] content)
+    {
+        using var encoded = SKData.CreateCopy(content);
+        using var codec = SKCodec.Create(encoded) ?? throw new ArgumentException("Не удалось прочитать фотографию.");
+        var info = codec.Info;
+        if ((long)info.Width * info.Height > 16_000_000)
+            throw new ArgumentException("Максимальное разрешение фото — 16 мегапикселей.");
+        var scale = Math.Min(1d, 480d / Math.Max(info.Width, info.Height));
+        using var original = SKBitmap.Decode(codec) ?? throw new ArgumentException("Фотография повреждена.");
+        using var preview = original.Resize(new SKImageInfo(Math.Max(1, (int)(info.Width * scale)), Math.Max(1, (int)(info.Height * scale))),
+            new SKSamplingOptions(SKFilterMode.Linear)) ?? throw new ArgumentException("Не удалось создать миниатюру.");
+        using var compressed = preview.Encode(SKEncodedImageFormat.Jpeg, 77);
+        return compressed.ToArray();
+    }
 
     public async Task<MarketReviewsDto?> GetReviewsAsync(Guid listingId, Guid userId, int page, CancellationToken ct)
     {
@@ -182,7 +218,7 @@ public class MarketService(CollegePortalDbContext db) : IMarketService
             x.TelegramUserName, x.CreatedAt, x.Version,
             x.Photos.OrderBy(p => p.Position).Select(p => p.Id).ToArray(),
             reviews.Where(r => r.SellerId == x.SellerId).Average(r => (double?)r.Rating),
-            reviews.Count(r => r.SellerId == x.SellerId)));
+            reviews.Count(r => r.SellerId == x.SellerId), x.Format, x.Terms));
     }
 
     private Task<Guid?> FindSellerAsync(Guid id, CancellationToken ct) =>

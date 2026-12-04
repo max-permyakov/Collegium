@@ -1120,6 +1120,8 @@ public class ReferralService : IReferralService
         string? reason,
         CancellationToken ct = default)
     {
+        if (adminUserId == userId)
+            return new AdminGrantCoinsResultDto(false, "Нельзя начислить монеты самому себе");
         if (amount is < 1 or > MaxAdminGrant)
             return new AdminGrantCoinsResultDto(
                 false,

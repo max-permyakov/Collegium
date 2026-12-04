@@ -62,7 +62,7 @@ public class AnnouncementService : IAnnouncementService
             .AsNoTracking()
             .Include(a => a.Author)
             .Include(a => a.StudyGroup)
-            .FirstOrDefaultAsync(a => a.Id == id, ct);
+            .FirstOrDefaultAsync(a => a.Id == id && a.IsPublished && a.PublishedAt <= DateTime.UtcNow, ct);
 
         if (announcement == null)
             return null;

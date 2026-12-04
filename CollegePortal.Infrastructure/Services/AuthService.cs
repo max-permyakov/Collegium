@@ -101,7 +101,7 @@ public class AuthService : IAuthService
     // Signs out of the current device only: revokes the presented refresh
     // token, leaving sessions on other devices intact. The short-lived access
     // token of this device expires on its own within minutes.
-    public async Task LogoutAsync(Guid userId, string? refreshToken, CancellationToken ct = default)
+    public async Task LogoutAsync(string? refreshToken, CancellationToken ct = default)
     {
         await RevokeRefreshTokenAsync(refreshToken, ct);
         await _signInManager.SignOutAsync();
@@ -127,6 +127,9 @@ public class AuthService : IAuthService
             return null;
 
         var hash = HashRefreshToken(refreshToken);
+        await using var transaction = _dbContext.Database.IsRelational()
+            ? await _dbContext.Database.BeginTransactionAsync(ct)
+            : null;
         var stored = await _dbContext.RefreshTokens
             .FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
 
@@ -136,23 +139,33 @@ public class AuthService : IAuthService
         var user = await _userManager.FindByIdAsync(stored.UserId.ToString());
         if (user == null || !user.IsActive)
         {
-            // Invalidate the dangling credential.
+            // Revoke credentials for a missing or inactive account.
             stored.RevokedAt = DateTime.UtcNow;
             await _dbContext.SaveChangesAsync(ct);
+            if (transaction != null) await transaction.CommitAsync(ct);
             return null;
         }
 
-        // Sliding session: revoke the presented token before issuing a new pair
-        // so a stolen cookie stops working after its first use.
-        stored.RevokedAt = DateTime.UtcNow;
-        await _dbContext.SaveChangesAsync(ct);
+        if (transaction != null)
+        {
+            var consumed = await _dbContext.RefreshTokens
+                .Where(token => token.Id == stored.Id && token.RevokedAt == null && token.ExpiresAt > DateTime.UtcNow)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.RevokedAt, DateTime.UtcNow), ct);
+            if (consumed == 0) return null;
+        }
+        else
+        {
+            stored.RevokedAt = DateTime.UtcNow;
+        }
 
         var roles = await _userManager.GetRolesAsync(user);
         var studentProfile = await _dbContext.StudentProfiles
             .Include(sp => sp.StudyGroup)
             .FirstOrDefaultAsync(sp => sp.UserId == user.Id, ct);
 
-        return await IssueSessionAsync(user, roles, studentProfile, ct);
+        var session = await IssueSessionAsync(user, roles, studentProfile, ct);
+        if (transaction != null) await transaction.CommitAsync(ct);
+        return session;
     }
 
     private async Task RevokeRefreshTokenAsync(string? refreshToken, CancellationToken ct)

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { MatrixRain } from '../../components/ambient/MatrixRain';
 import { Tux } from '../../components/ambient/Tux';
-import logo from '../../assets/logo.png';
+const logo = '/pwa-192x192.png';
 
 /** Возможные расширения снимков, которые пользователь кладёт в public/screens. */
 const SCREEN_EXTENSIONS = ['png', 'jpg', 'webp', 'gif'] as const;

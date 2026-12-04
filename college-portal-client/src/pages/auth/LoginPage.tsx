@@ -5,7 +5,7 @@ import { authApi, type AuthProvidersResponse } from '../../services/api';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '../../components/ui/Card';
-import logo from '../../assets/logo.png';
+const logo = '/pwa-192x192.png';
 
 type LoginMode = 'diary' | 'email';
 type EmailStep = 'email' | 'code' | 'register';

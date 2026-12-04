@@ -111,6 +111,15 @@ public static class ServiceCollectionExtensions
         services.AddAuthorization(options =>
         {
             options.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
+            options.AddPolicy("GameParticipant", policy => policy.RequireAuthenticatedUser().RequireAssertion(async context =>
+            {
+                if (context.User.IsInRole("Admin")) return true;
+                if (context.Resource is not Microsoft.AspNetCore.Http.HttpContext http ||
+                    !Guid.TryParse(context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId))
+                    return false;
+                var db = http.RequestServices.GetRequiredService<CollegePortalDbContext>();
+                return await db.StudentProfiles.AnyAsync(p => p.UserId == userId && p.ExternalStudentId > 0, http.RequestAborted);
+            }));
             options.AddPolicy("StudentOnly", policy => policy.RequireRole("Student"));
 
             // Granular admin rights: a user either has the Admin role (which

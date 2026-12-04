@@ -344,12 +344,13 @@ public class DiaryApiClient : IDiaryApiClient
 
         if (!response.IsSuccessStatusCode)
         {
-            _logger.LogWarning("Get schedule failed: {StatusCode}", response.StatusCode);
-            return Array.Empty<ScheduleDayDto>();
+            throw new HttpRequestException("Get schedule failed", null, response.StatusCode);
         }
 
         var json = await response.Content.ReadAsStringAsync(ct);
-        return ParseSchedule(json);
+        try { return ParseSchedule(json); }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or KeyNotFoundException)
+        { throw new HttpRequestException("Дневник вернул некорректное расписание.", ex); }
     }
 
     public async Task<ScheduleDayDto?> GetScheduleForDayAsync(int studentId, DateTime date, CancellationToken ct = default)
@@ -358,19 +359,28 @@ public class DiaryApiClient : IDiaryApiClient
         return schedule.FirstOrDefault();
     }
 
-    private ScheduleDayDto[] ParseSchedule(string json)
+    internal static ScheduleDayDto[] ParseSchedule(string json)
     {
         var doc = JsonDocument.Parse(json);
         var result = new List<ScheduleDayDto>();
 
         foreach (var dayElement in doc.RootElement.EnumerateArray())
         {
-            var date = dayElement.GetProperty("date").GetDateTime();
-            var isHoliday = dayElement.GetProperty("isHoliday").GetBoolean();
-            var isShort = dayElement.GetProperty("isShort").GetBoolean();
+            // Один некорректный день не должен обнулять всю неделю.
+            if (!dayElement.TryGetProperty("date", out var dateElement)
+                || !dateElement.TryGetDateTime(out var date))
+            {
+                continue;
+            }
+
+            var isHoliday = dayElement.TryGetProperty("isHoliday", out var holidayElement)
+                && holidayElement.ValueKind == JsonValueKind.True;
+            var isShort = dayElement.TryGetProperty("isShort", out var shortElement)
+                && shortElement.ValueKind == JsonValueKind.True;
 
             var lessons = new List<LessonDto>();
-            if (dayElement.TryGetProperty("lessons", out var lessonsElement))
+            if (dayElement.TryGetProperty("lessons", out var lessonsElement)
+                && lessonsElement.ValueKind == JsonValueKind.Array)
             {
                 foreach (var lessonElement in lessonsElement.EnumerateArray())
                 {
@@ -386,23 +396,33 @@ public class DiaryApiClient : IDiaryApiClient
         return result.ToArray();
     }
 
-    private LessonDto? ParseLesson(JsonElement element)
+    private static LessonDto? ParseLesson(JsonElement element)
     {
+        // Дневник отдаёт "пустые" слоты (только startTime/endTime, без name) для
+        // пар, которых в этот день нет. Это не ошибка: такие записи пропускаем,
+        // иначе KeyNotFoundException валит разбор всей недели и в расписании
+        // остаются только дни, опубликованные через kkepik.
+        if (!element.TryGetProperty("name", out var nameElement)
+            || string.IsNullOrWhiteSpace(nameElement.GetString()))
+        {
+            return null;
+        }
+
         try
         {
             var startTime = TimeSpan.Parse(element.GetProperty("startTime").GetString() ?? "00:00");
             var endTime = TimeSpan.Parse(element.GetProperty("endTime").GetString() ?? "00:00");
-            var name = element.GetProperty("name").GetString() ?? "";
+            var name = nameElement.GetString() ?? "";
 
             ClassroomDto? classroom = null;
             if (element.TryGetProperty("timetable", out var timetable) &&
                 timetable.TryGetProperty("classroom", out var classroomElement))
             {
                 classroom = new ClassroomDto(
-                    classroomElement.GetProperty("buildingName").GetString() ?? "",
-                    classroomElement.GetProperty("buildingId").GetInt32(),
-                    classroomElement.GetProperty("name").GetString() ?? "",
-                    classroomElement.GetProperty("id").GetInt32()
+                    classroomElement.TryGetProperty("buildingName", out var buildingName) ? buildingName.GetString() ?? "" : "",
+                    classroomElement.TryGetProperty("buildingId", out var buildingId) && buildingId.TryGetInt32(out var bid) ? bid : 0,
+                    classroomElement.TryGetProperty("name", out var classroomName) ? classroomName.GetString() ?? "" : "",
+                    classroomElement.TryGetProperty("id", out var classroomId) && classroomId.TryGetInt32(out var cid) ? cid : 0
                 );
             }
 
@@ -411,10 +431,10 @@ public class DiaryApiClient : IDiaryApiClient
                 timetable2.TryGetProperty("teacher", out var teacherElement))
             {
                 teacher = new TeacherDto(
-                    teacherElement.GetProperty("firstName").GetString() ?? "",
-                    teacherElement.GetProperty("lastName").GetString() ?? "",
-                    teacherElement.GetProperty("middleName").GetString() ?? "",
-                    teacherElement.GetProperty("id").GetInt32()
+                    teacherElement.TryGetProperty("firstName", out var firstName) ? firstName.GetString() ?? "" : "",
+                    teacherElement.TryGetProperty("lastName", out var lastName) ? lastName.GetString() ?? "" : "",
+                    teacherElement.TryGetProperty("middleName", out var middleName) ? middleName.GetString() ?? "" : "",
+                    teacherElement.TryGetProperty("id", out var teacherId) && teacherId.TryGetInt32(out var tid) ? tid : 0
                 );
             }
 
@@ -458,8 +478,7 @@ public class DiaryApiClient : IDiaryApiClient
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to parse lesson");
-            return null;
+            throw new HttpRequestException("Дневник вернул некорректные данные пары.", ex);
         }
     }
 
@@ -471,8 +490,7 @@ public class DiaryApiClient : IDiaryApiClient
 
         if (!response.IsSuccessStatusCode)
         {
-            _logger.LogWarning("Get dashboard failed: {StatusCode}", response.StatusCode);
-            return Array.Empty<SubjectGradeDto>();
+            throw new HttpRequestException("Get dashboard failed", null, response.StatusCode);
         }
 
         var json = await response.Content.ReadAsStringAsync(ct);
@@ -488,8 +506,7 @@ public class DiaryApiClient : IDiaryApiClient
 
         if (!response.IsSuccessStatusCode)
         {
-            _logger.LogWarning("Get dashboard for user failed: {StatusCode}", response.StatusCode);
-            return Array.Empty<SubjectGradeDto>();
+            throw new HttpRequestException("Get dashboard for user failed", null, response.StatusCode);
         }
 
         var json = await response.Content.ReadAsStringAsync(ct);
@@ -498,22 +515,15 @@ public class DiaryApiClient : IDiaryApiClient
 
     private static SubjectGradeDto[] ParseDashboard(string json)
     {
-        var doc = JsonDocument.Parse(json);
-
-        var subjects = new List<SubjectGradeDto>();
-        if (doc.RootElement.TryGetProperty("subjects", out var subjectsElement))
+        try
         {
-            foreach (var subject in subjectsElement.EnumerateArray())
-            {
-                subjects.Add(new SubjectGradeDto(
-                    subject.GetProperty("id").GetInt32(),
-                    subject.GetProperty("name").GetString() ?? "",
-                    subject.GetProperty("mark").GetDouble()
-                ));
-            }
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.GetProperty("subjects").EnumerateArray().Select(subject => new SubjectGradeDto(
+                subject.GetProperty("id").GetInt32(), subject.GetProperty("name").GetString() ?? "",
+                subject.GetProperty("mark").GetDouble())).ToArray();
         }
-
-        return subjects.ToArray();
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or KeyNotFoundException)
+        { throw new HttpRequestException("Дневник вернул некорректный список оценок.", ex); }
     }
 
     public async Task<PerformanceDto?> GetPerformanceAsync(int studentId, CancellationToken ct = default)
@@ -524,8 +534,7 @@ public class DiaryApiClient : IDiaryApiClient
 
         if (!response.IsSuccessStatusCode)
         {
-            _logger.LogWarning("Get performance failed: {StatusCode}", response.StatusCode);
-            return null;
+            throw new HttpRequestException("Get performance failed", null, response.StatusCode);
         }
 
         var json = await response.Content.ReadAsStringAsync(ct);
@@ -572,8 +581,7 @@ public class DiaryApiClient : IDiaryApiClient
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to parse performance");
-            return null;
+            throw new HttpRequestException("Дневник вернул некорректную успеваемость.", ex);
         }
     }
 

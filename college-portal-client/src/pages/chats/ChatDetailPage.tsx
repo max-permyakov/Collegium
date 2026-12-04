@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { avatarUrl, chatsApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -650,6 +650,20 @@ export function ChatConversation({
   className,
 }: ChatConversationProps) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const lastInteraction = useRef(0);
+  useEffect(() => {
+    const touch = () => { lastInteraction.current = Date.now(); };
+    touch();
+    window.addEventListener('pointerdown', touch, { passive: true });
+    window.addEventListener('keydown', touch);
+    window.addEventListener('focus', touch);
+    return () => {
+      window.removeEventListener('pointerdown', touch);
+      window.removeEventListener('keydown', touch);
+      window.removeEventListener('focus', touch);
+    };
+  }, [chatId]);
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -740,7 +754,7 @@ export function ChatConversation({
     queryKey: ['chat-presence', chatId],
     queryFn: async () => (await chatsApi.getPresence(chatId!)).data,
     enabled: showPartnerStatus && Boolean(chatId),
-    refetchInterval: 4_000,
+    refetchInterval: () => Date.now() - lastInteraction.current > 60_000 ? 30_000 : 4_000,
     retry: false,
   });
 
@@ -808,7 +822,7 @@ export function ChatConversation({
       return [...map.values()].sort(byDisplayOrder);
     },
     enabled: Boolean(chatId),
-    refetchInterval: POLL_MS,
+    refetchInterval: () => Date.now() - lastInteraction.current > 60_000 ? 10_000 : POLL_MS,
     staleTime: 2_000,
     // Keep each conversation cached while the user browses other chats.
     gcTime: 30 * 60_000,
@@ -1006,6 +1020,13 @@ export function ChatConversation({
     setAtBottom(true);
     queueRef.current = [];
   }, [chatId]);
+
+  useEffect(() => {
+    const state = location.state;
+    if (state?.chatId !== chatId || typeof state.draft !== 'string') return;
+    setMessageText(state.draft);
+    navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [chatId, location.state, location.pathname, location.search, navigate]);
 
   // Heartbeat: tell the server this conversation is on screen, so incoming
   // messages do not spawn notifications the user is already reading. Sent only

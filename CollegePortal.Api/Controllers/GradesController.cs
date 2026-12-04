@@ -24,7 +24,15 @@ public class GradesController : ControllerBase
         if (!userId.HasValue)
             return Unauthorized();
 
-        var grades = await _gradesService.GetGradesAsync(userId.Value);
+        GradesResponseDto? grades;
+        try
+        {
+            grades = await _gradesService.GetGradesAsync(userId.Value, HttpContext.RequestAborted);
+        }
+        catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            return StatusCode(502, new { message = "Дневник временно недоступен" });
+        }
         
         if (grades == null)
             return DiaryRequired();
@@ -39,7 +47,15 @@ public class GradesController : ControllerBase
         if (!userId.HasValue)
             return Unauthorized();
 
-        var performance = await _gradesService.GetPerformanceAsync(userId.Value);
+        PerformanceDto? performance;
+        try
+        {
+            performance = await _gradesService.GetPerformanceAsync(userId.Value, HttpContext.RequestAborted);
+        }
+        catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            return StatusCode(502, new { message = "Дневник временно недоступен" });
+        }
         
         if (performance == null)
             return DiaryRequired();

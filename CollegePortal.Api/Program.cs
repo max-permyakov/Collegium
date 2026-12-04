@@ -134,7 +134,8 @@ public class Program
         // Endpoint policies can partition by the authenticated account, so
         // authentication must run first.
         app.UseRateLimiter();
-        app.UseMiddleware<BannedUsersMiddleware>();
+        app.UseWhen(ctx => !(HttpMethods.IsPost(ctx.Request.Method) && ctx.Request.Path.Equals("/api/auth/logout", StringComparison.OrdinalIgnoreCase)),
+            branch => branch.UseMiddleware<BannedUsersMiddleware>());
         app.UseMiddleware<ActivityTrackerMiddleware>();
         app.UseAuthorization();
 

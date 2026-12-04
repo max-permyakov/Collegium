@@ -209,16 +209,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       // Forget the server binding while the session cookie is still valid.
       // The browser subscription stays, so the next login can re-bind it.
-      await removePushBinding();
+      await removePushBinding().catch(() => undefined);
       await authApi.logout();
     } catch {
-      // Ignore logout errors
-    } finally {
-      queryClient.clear();
-      pageCache.clear();
-      setUser(null);
-      setPermissions([]);
+      toast.error("Сервер не подтвердил выход. Проверьте соединение и повторите.");
+      return;
     }
+    queryClient.clear();
+    pageCache.clear();
+    setUser(null);
+    setPermissions([]);
   };
 
   // Full admins implicitly hold every permission (mirrors the server), and we

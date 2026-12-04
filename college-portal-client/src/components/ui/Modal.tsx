@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 interface ModalProps {
   title: string;
@@ -8,24 +8,23 @@ interface ModalProps {
 }
 
 export function Modal({ title, onClose, children, wide = false }: ModalProps) {
+  const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+    const dialog = ref.current;
+    const trigger = document.activeElement;
+    dialog?.showModal();
+    return () => {
+      dialog?.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
     };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [onClose]);
+  }, []);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-    >
+    <dialog ref={ref} aria-label={title} onCancel={event => { event.preventDefault(); onClose(); }}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      className={`fixed inset-0 m-auto max-h-[92dvh] w-[calc(100%_-_2rem)] ${wide ? "max-w-4xl" : "max-w-md"} overflow-y-auto rounded-2xl bg-transparent text-dark-text backdrop:bg-black/70`}>
       <div
-        className={`w-full ${wide ? 'max-w-4xl' : 'max-w-md'} my-8 rounded-2xl border border-dark-border bg-dark-card shadow-2xl`}
+        className={`w-full ${wide ? 'max-w-4xl' : 'max-w-md'} mx-auto rounded-2xl border border-dark-border bg-dark-card shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-dark-border">
@@ -40,6 +39,6 @@ export function Modal({ title, onClose, children, wide = false }: ModalProps) {
         </div>
         <div className="p-5">{children}</div>
       </div>
-    </div>
+    </dialog>
   );
 }

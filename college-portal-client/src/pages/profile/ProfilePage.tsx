@@ -658,7 +658,7 @@ export function ProfilePage() {
             <p className="text-sm text-dark-textMuted mb-4">
               Привяжите электронный дневник, чтобы видеть оценки, успеваемость и рейтинг.
             </p>
-            <form id="link-diary-form" onSubmit={handleLinkDiary} className="grid gap-3 sm:grid-cols-2">
+            <form ref={form => { if (form && new URLSearchParams(location.search).get("section") === "diary" && document.activeElement === document.body) form.querySelector("input")?.focus(); }} id="link-diary-form" onSubmit={handleLinkDiary} className="grid gap-3 sm:grid-cols-2">
               <Input
                 label="Логин дневника"
                 value={linkForm.login}

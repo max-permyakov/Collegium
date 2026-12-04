@@ -1,9 +1,7 @@
 namespace CollegePortal.Application.DTOs;
 
-public record GameScoreSubmissionRequestDto(
-    string Mode,
-    int Score
-);
+public record RunnerStartDto(int Seed, string Ticket);
+public record GameScoreSubmissionRequestDto(string Mode, string Ticket, string Inputs);
 
 public record GameScoreSubmissionDto(
     int Score,

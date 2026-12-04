@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
@@ -6,10 +6,10 @@ import { useAuth } from '../../context/AuthContext';
 import { shortName } from '../../utils/names';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { Nickname } from '../profile/Nickname';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { chatsApi } from '../../services/api';
-import logo from '../../assets/logo.png';
+const logo = '/pwa-192x192.png';
 
 interface NavItem {
   path: string;
@@ -165,13 +165,15 @@ export function RightSidebar({ collapsed, onToggle }: RightSidebarProps) {
   const { user, hasAnyPermission, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const drawer = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (!mobileOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const dialog = drawer.current;
+    if (!mobileOpen || !dialog) return;
+    dialog.showModal();
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const onResize = () => { if (desktop.matches) setMobileOpen(false); };
+    desktop.addEventListener('change', onResize);
+    return () => { desktop.removeEventListener('change', onResize); dialog.close(); };
   }, [mobileOpen]);
 
   const isExact = (item: NavItem) => item.path === '/' || item.path === '/college-info' || item.path === '/games';
@@ -196,12 +198,12 @@ export function RightSidebar({ collapsed, onToggle }: RightSidebarProps) {
       >
         
         <div  className={`flex border-b border-dark-border flex-shrink-0 ${collapsed ? 'flex-col items-center justify-center gap-1 py-2' : 'items-center justify-between h-16 px-4'}`}>
-          <a href='/'>
+          <Link to='/'>
           <div className={`flex items-center gap-3 ${collapsed ? 'hidden' : ''}`}>
             <img src={logo} alt="KKEP.ka" className="w-10 h-10 rounded-xl  object-contain flex-shrink-0" />
             <span className="text-lg font-semibold text-dark-text">KKEP.ka</span>
           </div>
-          </a>
+          </Link>
           {collapsed && (
             <img src={logo} alt="KKEP.ka" className="w-9 h-9 rounded-xl  object-contain flex-shrink-0" />
           )}
@@ -245,7 +247,7 @@ export function RightSidebar({ collapsed, onToggle }: RightSidebarProps) {
         
         <div className={`p-4 border-t border-dark-border ${collapsed ? 'flex flex-col items-center gap-3' : 'space-y-3'}`}>
           
-          <a href='/profile'>{user && (
+          <Link to='/profile'>{user && (
             collapsed ? (
               <Avatar src={user.studentProfile?.avatarDataUrl || undefined} name={user.displayName} size="md" />
             ) : (
@@ -255,12 +257,12 @@ export function RightSidebar({ collapsed, onToggle }: RightSidebarProps) {
                   <p className="text-sm font-medium truncate">
                     <Nickname color={user.nicknameColor}>{shortName(user.displayName)}</Nickname>
                   </p>
-                  <p className="text-xs text-dark-textMuted capitalize">{user.role}</p>
+                  <p className="text-xs text-dark-textMuted capitalize">{user.role === 'Admin' ? 'Администратор' : 'Студент'}</p>
                 </div>
               </div>
             )
           )}
-          </a>
+          </Link>
           <Button
             variant="ghost"
             className={`text-red-400 hover:bg-red-500/10 ${collapsed ? 'w-10 h-10 p-0 justify-center' : 'w-full justify-start gap-3'}`}
@@ -273,23 +275,20 @@ export function RightSidebar({ collapsed, onToggle }: RightSidebarProps) {
         </div>
       </aside>
 
-      {/* Mobile: floating button to open the menu */}
-      <button
-        type="button"
-        onClick={() => setMobileOpen(true)}
-        className="fixed bottom-5 right-4 z-30 lg:hidden w-12 h-12 rounded-full bg-primary-500 text-white shadow-lg shadow-primary-500/30 flex items-center justify-center active:scale-95 transition-transform"
-        aria-label="Открыть меню"
-      >
-        <MenuIcon className="w-6 h-6" />
-      </button>
+      <nav aria-label="Быстрые переходы" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-dark-border bg-dark-card pb-[env(safe-area-inset-bottom)] lg:hidden">
+        {[{path: '/', title: 'Сегодня', Icon: HomeIcon}, {path: '/schedule', title: 'Расписание', Icon: CalendarIcon}, {path: '/chats', title: 'Чаты', Icon: ChatIcon}].map(({path, title, Icon}) => (
+          <NavLink key={path} to={path} end={path === '/'} className={({isActive}) => 'flex min-h-14 flex-col items-center justify-center gap-1 text-xs ' + (isActive ? 'text-primary-400 font-semibold' : 'text-dark-textMuted')}>
+            <Icon className="h-5 w-5" />{title}
+          </NavLink>
+        ))}
+        <button type="button" aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)} className="flex flex-col items-center justify-center gap-1 text-xs"><MenuIcon className="h-5 w-5" />Ещё</button>
+      </nav>
 
       {/* Mobile: slide-in side panel */}
-      <div className={`fixed inset-0 z-40 lg:hidden ${mobileOpen ? '' : 'pointer-events-none'}`}>
-        <div
-          className={`absolute inset-0 bg-black/60 transition-opacity duration-300 ${mobileOpen ? 'opacity-100' : 'opacity-0'}`}
-          onClick={() => setMobileOpen(false)}
-          aria-hidden="true"
-        />
+      <dialog ref={drawer} aria-label="Меню портала"
+        onCancel={event => { event.preventDefault(); setMobileOpen(false); }}
+        onClick={event => { if (event.target === event.currentTarget) setMobileOpen(false); }}
+        className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none bg-transparent p-0 text-dark-text backdrop:bg-black/60 lg:hidden">
         <aside
           className={`absolute top-0 right-0 h-full w-64 max-w-[80%] bg-dark-card border-l border-dark-border flex flex-col transition-transform duration-300 ${mobileOpen ? 'translate-x-0' : 'translate-x-full'}`}
           aria-label="Мобильная навигация"
@@ -343,7 +342,7 @@ export function RightSidebar({ collapsed, onToggle }: RightSidebarProps) {
                   <p className="text-sm font-medium truncate">
                     <Nickname color={user.nicknameColor}>{shortName(user.displayName)}</Nickname>
                   </p>
-                  <p className="text-xs text-dark-textMuted capitalize">{user.role}</p>
+                  <p className="text-xs text-dark-textMuted capitalize">{user.role === 'Admin' ? 'Администратор' : 'Студент'}</p>
                 </div>
               </div>
             )}
@@ -358,7 +357,7 @@ export function RightSidebar({ collapsed, onToggle }: RightSidebarProps) {
             </Button>
           </div>
         </aside>
-      </div>
+      </dialog>
     </>
   );
 }

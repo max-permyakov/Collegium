@@ -4,11 +4,13 @@ using CollegePortal.Domain.Entities;
 using CollegePortal.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace CollegePortal.Infrastructure.Services;
 
 public class ScheduleService : IScheduleService
 {
+    private readonly IMemoryCache _cache;
     private readonly IScheduleProvider _scheduleProvider;
     private readonly CollegePortalDbContext _dbContext;
     private readonly ILogger<ScheduleService> _logger;
@@ -16,8 +18,10 @@ public class ScheduleService : IScheduleService
     public ScheduleService(
         IScheduleProvider scheduleProvider,
         CollegePortalDbContext dbContext,
-        ILogger<ScheduleService> logger)
+        ILogger<ScheduleService> logger,
+        IMemoryCache cache)
     {
+        _cache = cache;
         _scheduleProvider = scheduleProvider;
         _dbContext = dbContext;
         _logger = logger;
@@ -41,19 +45,12 @@ public class ScheduleService : IScheduleService
 
     public async Task<ScheduleResponseDto?> GetScheduleForDayAsync(Guid userId, DateTime date, CancellationToken ct = default)
     {
-        var studentProfile = await GetStudentProfileAsync(userId, ct);
-        if (studentProfile == null)
-            return null;
-
-        if (studentProfile.ExternalStudentId == null)
-            return null;
-
-        var daySchedule = await _scheduleProvider.GetScheduleForDayAsync(studentProfile.ExternalStudentId.Value, date, ct);
-        if (daySchedule == null)
-            return null;
-
-        var snapshots = await LoadKkepikSnapshotsAsync(studentProfile.StudyGroup?.Name, date, date, ct);
-        return await BuildDayResponse(daySchedule, snapshots, ct);
+        var monday = date.Date.AddDays(-((int)date.DayOfWeek + 6) % 7);
+        var week = await GetScheduleForWeekAsync(userId, monday, ct);
+        var day = week?.Days.FirstOrDefault(x => x.Date.Date == date.Date);
+        if (day == null && week?.DiaryUnavailable == true)
+            throw new HttpRequestException("Дневник временно недоступен.");
+        return day;
     }
 
     public async Task<WeekScheduleResponseDto?> GetScheduleForWeekAsync(Guid userId, DateTime startDate, CancellationToken ct = default)
@@ -62,19 +59,43 @@ public class ScheduleService : IScheduleService
         if (studentProfile == null)
             return null;
 
-        if (studentProfile.ExternalStudentId == null)
-            return null;
-
-        var endDate = startDate.AddDays(6);
-        var schedule = await _scheduleProvider.GetScheduleAsync(studentProfile.ExternalStudentId.Value, startDate, endDate, ct);
-        var snapshots = await LoadKkepikSnapshotsAsync(studentProfile.StudyGroup?.Name, startDate, endDate, ct);
-
-        return new WeekScheduleResponseDto(
-            startDate,
-            endDate,
-            await Task.WhenAll(schedule.Select(day => BuildDayResponse(day, snapshots, ct)))
-        );
+        return await BuildWeekAsync(studentProfile, startDate, ct);
     }
+
+    private async Task<WeekScheduleResponseDto> BuildWeekAsync(StudentProfile profile, DateTime startDate, CancellationToken ct)
+    {
+        var endDate = startDate.AddDays(6);
+        var snapshots = await LoadKkepikSnapshotsAsync(profile.StudyGroup?.Name, startDate, endDate, ct);
+        var key = ("diary-week", profile.UserId, profile.StudyGroupId, profile.ExternalStudentId, startDate.Date);
+        var unavailable = true;
+        _cache.TryGetValue(key, out DiaryWeek? diary);
+        if (profile.ExternalStudentId is > 0)
+        {
+            try
+            {
+                var days = await _scheduleProvider.GetScheduleAsync(profile.ExternalStudentId.Value, startDate, endDate, ct);
+                diary = new DiaryWeek(days, DateTime.UtcNow);
+                _cache.Set(key, diary, TimeSpan.FromHours(12));
+                unavailable = false;
+            }
+            catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !ct.IsCancellationRequested)
+            {
+                // Diary is down: keep serving the cached week (if any) and flag
+                // the outage so the client can show a warning instead of an
+                // empty schedule.
+                _logger.LogWarning(ex, "Diary week unavailable");
+            }
+        }
+
+        var byDate = (diary?.Days ?? []).ToDictionary(day => day.Date.Date);
+        foreach (var date in snapshots.Keys)
+            byDate.TryAdd(date, new ScheduleDayDto(date, false, false, []));
+        var result = await Task.WhenAll(byDate.Values.OrderBy(day => day.Date)
+            .Select(day => BuildDayResponse(day, snapshots, ct)));
+        return new(startDate, endDate, result, unavailable, diary?.UpdatedAt);
+    }
+
+    private sealed record DiaryWeek(ScheduleDayDto[] Days, DateTime UpdatedAt);
 
     public async Task<WeekScheduleResponseDto?> GetGroupScheduleForWeekAsync(string groupName, DateTime startDate, CancellationToken ct = default)
     {
@@ -88,27 +109,21 @@ public class ScheduleService : IScheduleService
             return null;
         }
 
-        var students = await _dbContext.StudentProfiles
-            .AsNoTracking()
-            .Where(sp => sp.StudyGroupId == studyGroup.Id && sp.ExternalStudentId != null)
-            .ToListAsync(ct);
-
-        if (students.Count == 0)
+        var student = await _dbContext.StudentProfiles.AsNoTracking().Include(p => p.StudyGroup)
+            .Where(p => p.StudyGroupId == studyGroup.Id && p.ExternalStudentId > 0)
+            .OrderBy(p => p.Id).FirstOrDefaultAsync(ct);
+        if (student != null)
         {
-            _logger.LogWarning("No students with a linked diary found in group {GroupName}", groupName);
-            return null;
+            var week = await BuildWeekAsync(student, startDate, ct);
+            return week with { Days = week.Days.Select(day => day with {
+                Lessons = day.Lessons.Select(lesson => lesson with { Gradebook = null }).ToArray()
+            }).ToArray() };
         }
-
-        var firstStudent = students.First();
         var endDate = startDate.AddDays(6);
-        var schedule = await _scheduleProvider.GetScheduleAsync(firstStudent.ExternalStudentId!.Value, startDate, endDate, ct);
         var snapshots = await LoadKkepikSnapshotsAsync(groupName, startDate, endDate, ct);
-
-        return new WeekScheduleResponseDto(
-            startDate,
-            endDate,
-            await Task.WhenAll(schedule.Select(day => BuildDayResponse(day, snapshots, ct)))
-        );
+        var days = await Task.WhenAll(snapshots.Keys.Order()
+            .Select(date => BuildDayResponse(new ScheduleDayDto(date, false, false, []), snapshots, ct)));
+        return new(startDate, endDate, days);
     }
 
     public async Task<KkepikScheduleResponseDto?> GetKkepikScheduleAsync(Guid userId, DateTime? date = null, CancellationToken ct = default)
@@ -215,7 +230,7 @@ public class ScheduleService : IScheduleService
             {
                 // kkepik — актуальный источник: опубликованные им пары заменяют
                 // данные дневника (включая аудитории).
-                return new ScheduleResponseDto(day.Date, false, day.IsShort, lessons, "kkepik");
+                return new ScheduleResponseDto(day.Date, false, day.IsShort, lessons, "kkepik", snapshot.UpdatedAt);
             }
         }
 

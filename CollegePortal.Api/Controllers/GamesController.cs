@@ -7,7 +7,7 @@ namespace CollegePortal.Api.Controllers;
 
 [ApiController]
 [Route("api/games")]
-[Authorize]
+[Authorize(Policy = "GameParticipant")]
 public class GamesController : ControllerBase
 {
     private readonly IGameService _gameService;
@@ -32,6 +32,15 @@ public class GamesController : ControllerBase
         return Ok(leaderboard);
     }
 
+    [HttpPost("{gameId}/start")]
+    public IActionResult Start(string gameId, [FromQuery] string mode)
+    {
+        if (GetCurrentUserId() is not Guid userId) return Unauthorized();
+        var attempt = _gameService.Start(userId, gameId, mode);
+        return attempt is null ? UnknownGame(gameId, mode) : Ok(attempt);
+    }
+
+    [RequestSizeLimit(24576)]
     [HttpPost("{gameId}/score")]
     public async Task<IActionResult> SubmitScore(
         [FromRoute] string gameId,
@@ -41,11 +50,11 @@ public class GamesController : ControllerBase
         var userId = GetCurrentUserId();
         if (!userId.HasValue) return Unauthorized();
 
-        if (request == null || string.IsNullOrWhiteSpace(request.Mode) || request.Score < 0)
+        if (request == null || string.IsNullOrWhiteSpace(request.Mode))
             return BadRequest(new { code = "invalid_request", message = "Некорректные данные результата" });
 
-        var result = await _gameService.SubmitScoreAsync(userId.Value, gameId, request.Mode, request.Score, ct);
-        if (result == null) return UnknownGame(gameId, request.Mode);
+        var result = await _gameService.SubmitScoreAsync(userId.Value, gameId, request, ct);
+        if (result == null) return BadRequest(new { message = "Не удалось подтвердить забег." });
 
         return Ok(result);
     }

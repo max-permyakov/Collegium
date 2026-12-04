@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useParams, useLocation, useSearchParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
@@ -69,18 +69,6 @@ const EscapeGamePage = lazy(loadEscapeGamePage);
 const Word404Page = lazy(loadWord404Page);
 
 // The heavy game engine loads on demand only, everything else is warmed up.
-const PREFETCHED_ROUTES = [
-  loadHomePage,
-  loadSchedulePage,
-  loadGradesPage,
-  loadAssignmentsPage,
-  loadNewsPage,
-  loadClubsPage,
-  loadChatsPage,
-  loadKnowledgeBasePage,
-  loadCollegeInfoPage,
-  loadProfilePage,
-];
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -197,7 +185,7 @@ function ClubChatRedirect() {
  */
 function DiaryGate({ children, title, text }: { children: React.ReactNode; title: string; text: string }) {
   const { user } = useAuth();
-  if (user && (user.hasDiaryLink || user.role === 'Admin')) return <>{children}</>;
+  if (user && ((user.studentProfile?.externalStudentId ?? 0) > 0 || user.role === 'Admin')) return <>{children}</>;
   return (
     <div className="max-w-xl mx-auto">
       <DiaryRequiredNotice title={title} text={text} />
@@ -206,25 +194,6 @@ function DiaryGate({ children, title, text }: { children: React.ReactNode; title
 }
 
 function AppRoutes() {
-  const { isAuthenticated } = useAuth();
-
-  // Warm the route chunks in the background once the app shell is ready. This
-  // turns later navigations into an instant render instead of a network wait.
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      if (cancelled) return;
-      for (const load of PREFETCHED_ROUTES) {
-        void load().catch(() => undefined);
-      }
-    }, 1200);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [isAuthenticated]);
-
   return (
     <Suspense fallback={<PageFallback />}>
       <Routes>

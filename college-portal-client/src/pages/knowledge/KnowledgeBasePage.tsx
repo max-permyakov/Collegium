@@ -440,6 +440,45 @@ export function KnowledgeBasePage() {
         </Card>
       ) : (
         <>
+              {/* Search + category filter */}
+              <Card padding="sm">
+                <div className="flex flex-col gap-3">
+                  <p className="text-sm text-dark-textMuted">{groupLabel(effectiveGroup)} / {folders.find(folder => folder.id === activeFolder)?.name ?? "Все файлы"}</p>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-dark-textMuted" aria-hidden="true">
+                      🔎
+                    </span>
+                    <input
+                      type="search"
+                      value={search}
+                      onChange={e => setSearch(e.target.value)}
+                      placeholder="Поиск по названию или описанию"
+                      aria-label="Поиск по названию или описанию"
+                      className="input pl-9"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Раздел файлов">
+                    {CATEGORY_FILTERS.map(filter => {
+                      const isActive = category === filter.value;
+                      return (
+                        <button
+                          key={filter.value}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => setCategory(filter.value)}
+                          className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+                            isActive
+                              ? 'border-primary-500/40 bg-primary-500/20 text-primary-400'
+                              : 'border-dark-border bg-dark-bg text-dark-textMuted hover:text-dark-text'
+                          }`}
+                        >
+                          {filter.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </Card>
           {/* Department tabs */}
           <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Отделения">
             {groups.map(group => {
@@ -474,7 +513,7 @@ export function KnowledgeBasePage() {
           </div>
 
           <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-            <div className="order-2 min-w-0 space-y-4 lg:order-1">
+            <div className="min-w-0 space-y-4">
               {/* Папки выбранного отделения: «Все файлы» + созданные папки */}
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -534,44 +573,7 @@ export function KnowledgeBasePage() {
                 </Button>
               </div>
 
-              {/* Search + category filter */}
-              <Card padding="sm">
-                <div className="flex flex-col gap-3">
-                  <div className="relative">
-                    <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-dark-textMuted" aria-hidden="true">
-                      🔎
-                    </span>
-                    <input
-                      type="search"
-                      value={search}
-                      onChange={e => setSearch(e.target.value)}
-                      placeholder="Поиск по названию или описанию"
-                      aria-label="Поиск по названию или описанию"
-                      className="input pl-9"
-                    />
-                  </div>
-                  <div className="flex flex-wrap gap-2" role="group" aria-label="Раздел файлов">
-                    {CATEGORY_FILTERS.map(filter => {
-                      const isActive = category === filter.value;
-                      return (
-                        <button
-                          key={filter.value}
-                          type="button"
-                          aria-pressed={isActive}
-                          onClick={() => setCategory(filter.value)}
-                          className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
-                            isActive
-                              ? 'border-primary-500/40 bg-primary-500/20 text-primary-400'
-                              : 'border-dark-border bg-dark-bg text-dark-textMuted hover:text-dark-text'
-                          }`}
-                        >
-                          {filter.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </Card>
+
 
               {filesQuery.isLoading ? (
                 <Card>
@@ -641,7 +643,7 @@ export function KnowledgeBasePage() {
             </div>
 
             {/* Upload + quota panel */}
-            <div className="order-1 space-y-4 lg:order-2">
+            <div className="space-y-4">
               <Card padding="sm">
                 <CardHeader>
                   <CardTitle className="text-base">

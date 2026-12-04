@@ -3,7 +3,7 @@ import type { MarketCategory, MarketListing, MarketPageResult, MarketReviews } f
 import type { TeacherReviews } from '../types/college';
 import type { LoginRequest, ScheduleDay, WeekScheduleResponse, KkepikScheduleResponse, GradesResponse, PerformanceResponse, AnnouncementListItem, Announcement, CreateAnnouncementDto, UpdateAnnouncementDto, NewsCommentDto, AchievementDto, AssignmentListItem, Assignment, CreateAssignmentDto, UpdateAssignmentDto, User, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, PublicProfileDto, ClubListDto, ClubDetailDto, ClubMessageDto, CreateClubDto, UpdateClubDto, ClubSearchResultDto, CollegeCatalog, CollegeFreeAudiences, CollegeScheduleSearchResult, CollegeTeacher, CollegeMapDto, BuildingDto, DisciplineDto, MapSearchResultDto, AuditoriumDto, CreateBuildingDto, UpdateBuildingDto, CreateAuditoriumDto, UpdateAuditoriumDto, Permission, AdminPermissionsDto, GroupRating, RatingParticipation, GameLeaderboard, GameScoreSubmission, AppNotification, AppNotificationType, NotificationPreference, ChatDto, ChatListItemDto, ChatMessageDto, ChatPresenceDto, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatAttachmentKind, DiaryCredentialsDto, ReferralSummaryDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, ChatBackgroundDto, SetChatBackgroundRequest, ChatBackgroundResultDto, AppAppearanceDto, SetAppAppearanceRequest, AppAppearanceResultDto, AdminReferralDashboardDto, AdminGrantCoinsResultDto, Word404StateDto, Word404LeaderboardDto, Word404WordDto, CreateWord404WordDto, UpdateWord404WordDto, Word404AdminStatsDto, KnowledgeFileCategory, KnowledgeOverviewDto, KnowledgeFilesResponseDto, KnowledgeUploadResultDto, KnowledgeFoldersResponseDto, KnowledgeFolderResultDto } from '../types';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5221/api';
+const API_BASE_URL = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5221/api' : '/api');
 
 // The access token is stored in an HttpOnly cookie set by the API, so it is
 // never exposed to JavaScript. It is short-lived; when it expires the 401
@@ -30,27 +30,20 @@ const NO_REFRESH_PATHS = [
   '/auth/diary-relogin',
 ];
 
-let isRefreshing = false;
-let failedQueue: Array<{
-  resolve: () => void;
-  reject: (error: Error) => void;
-}> = [];
-
-const processQueue = (error: Error | null) => {
-  failedQueue.forEach(({ resolve, reject }) => {
-    if (error) {
-      reject(error);
-    } else {
-      resolve();
+let refreshPromise: Promise<void> | null = null;
+const sessionHttp = axios.create({ baseURL: API_BASE_URL, withCredentials: true, timeout: 15000 });
+async function renewSession() {
+  async function refresh() {
+    // Another tab may already have renewed both HttpOnly cookies.
+    try { await sessionHttp.get('/auth/me'); return; }
+    catch (error) {
+      if (!axios.isAxiosError(error) || error.response?.status !== 401) throw error;
     }
-  });
-  failedQueue = [];
-};
-
-api.interceptors.request.use(
-  (config: InternalAxiosRequestConfig) => config,
-  (error) => Promise.reject(error)
-);
+    await sessionHttp.post('/auth/refresh');
+  }
+  if (navigator.locks) await navigator.locks.request('collegium-session', refresh);
+  else await refresh();
+}
 
 api.interceptors.response.use(
   (response) => response,
@@ -60,32 +53,14 @@ api.interceptors.response.use(
     const isNoRefreshPath = NO_REFRESH_PATHS.some((path) => url.includes(path));
 
     if (error.response?.status === 401 && !originalRequest?._retry && !isNoRefreshPath) {
-      if (isRefreshing) {
-        return new Promise<void>((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then(() => api(originalRequest))
-          .catch((err) => Promise.reject(err));
-      }
-
       originalRequest._retry = true;
-      isRefreshing = true;
-
-      try {
-        // The access-token cookie expired (or was revoked together with the
-        // refresh rotation). Exchange the refresh cookie for a fresh pair and
-        // retry the original request.
-        await axios.post(`${API_BASE_URL}/auth/refresh`, {}, { withCredentials: true });
-
-        processQueue(null);
-        return api(originalRequest);
-      } catch (err) {
-        processQueue(err as Error);
-        window.dispatchEvent(new Event('auth:unauthorized'));
-        return Promise.reject(err);
-      } finally {
-        isRefreshing = false;
-      }
+      refreshPromise ??= renewSession().catch(err => {
+        if (axios.isAxiosError(err) && err.response?.status === 401)
+          window.dispatchEvent(new Event('auth:unauthorized'));
+        throw err;
+      }).finally(() => { refreshPromise = null; });
+      await refreshPromise;
+      return api(originalRequest);
     }
 
     return Promise.reject(error);
@@ -115,7 +90,7 @@ export const authApi = {
   login: (data: LoginRequest) => api.post<User>('/auth/login', data),
   diaryLogin: (login: string, passwordHash: string) => api.post<User>('/auth/diary-login', { login, passwordHash }),
   diaryRelogin: () => api.post<User>('/auth/diary-relogin'),
-  logout: () => api.post('/auth/logout'),
+  logout: () => navigator.locks ? navigator.locks.request('collegium-session', () => api.post('/auth/logout')) : api.post('/auth/logout'),
   me: () => api.get<User>('/auth/me'),
   claimPrimaryAdmin: (password: string) => api.post<User>('/auth/claim-primary-admin', { password }),
   assignProfile: (data: { userId: string; externalStudentId: number; studyGroupId: string }) =>
@@ -143,14 +118,14 @@ export const authApi = {
 
 export const scheduleApi = {
   getDay: (date: string) => api.get<ScheduleDay>(`/schedule/day`, { params: { date } }),
-  getWeek: (startDate: string) => api.get<WeekScheduleResponse>(`/schedule/week`, { params: { startDate } }),
+  getWeek: (startDate: string, signal?: AbortSignal) => api.get<WeekScheduleResponse>(`/schedule/week`, { params: { startDate }, signal }),
   getGroupWeek: (group: string, startDate: string) => api.get<WeekScheduleResponse>(`/schedule/group/week`, { params: { group, startDate } }),
   getKkepik: (date?: string) => api.get<KkepikScheduleResponse>(`/schedule/kkepik`, { params: { date } }),
 };
 
 export const gradesApi = {
   getGrades: () => api.get<GradesResponse>('/grades'),
-  getPerformance: () => api.get<PerformanceResponse>('/grades/performance'),
+  getPerformance: (signal?: AbortSignal) => api.get<PerformanceResponse>('/grades/performance', { signal }),
   /** Пересчитать и сохранить средний балл в БД (источник рейтинга группы). */
   refresh: () => api.post<{ averageMark: number }>('/grades/refresh'),
 };
@@ -168,8 +143,9 @@ export const ratingApi = {
 export const gamesApi = {
   getLeaderboard: (gameId: string, mode: string) =>
     api.get<GameLeaderboard>(`/games/${encodeURIComponent(gameId)}/leaderboard`, { params: { mode } }),
-  submitScore: (gameId: string, mode: string, score: number) =>
-    api.post<GameScoreSubmission>(`/games/${encodeURIComponent(gameId)}/score`, { mode, score }),
+  startRun: (mode: string) => api.post<{ seed: number; ticket: string }>('/games/escape/start', null, { params: { mode } }),
+  submitScore: (gameId: string, mode: string, ticket: string, inputs: string) =>
+    api.post<GameScoreSubmission>(`/games/${encodeURIComponent(gameId)}/score`, { mode, ticket, inputs }),
 };
 
 export const word404Api = {
@@ -182,7 +158,7 @@ export const word404Api = {
 };
 
 export const newsApi = {
-  getNews: (group?: string) => api.get<AnnouncementListItem[]>('/news', { params: { group } }),
+  getNews: (group?: string, signal?: AbortSignal) => api.get<AnnouncementListItem[]>('/news', { params: { group }, signal }),
   getById: (id: string) => api.get<Announcement>(`/news/${id}`),
   create: (data: CreateAnnouncementDto) => api.post<Announcement>('/news', data),
   update: (id: string, data: UpdateAnnouncementDto) => api.put<Announcement>(`/news/${id}`, data),
@@ -195,7 +171,7 @@ export const newsApi = {
 };
 
 export const assignmentsApi = {
-  getMyAssignments: () => api.get<AssignmentListItem[]>(`/assignments`),
+  getMyAssignments: (signal?: AbortSignal) => api.get<AssignmentListItem[]>('/assignments', { signal }),
   getAssignment: (id: string) => api.get<Assignment>(`/assignments/${id}`),
   createAssignment: (data: CreateAssignmentDto) => api.post<Assignment>(`/assignments`, data),
   updateAssignment: (id: string, data: UpdateAssignmentDto) => api.put<Assignment>(`/assignments/${id}`, data),
@@ -446,7 +422,7 @@ export const chatsApi = {
 export const marketApi = {
   list: (params: { mine: boolean; search: string; category?: MarketCategory; page: number }, signal: AbortSignal) =>
     api.get<MarketPageResult<MarketListing>>('/market/listings', { params, signal }),
-  get: (id: string, signal: AbortSignal) => api.get<MarketListing>(`/market/listings/${id}`, { signal }),
+  get: (id: string, signal?: AbortSignal) => api.get<MarketListing>(`/market/listings/${id}`, { signal }),
   save: (id: string | undefined, form: FormData) => {
     const config = { headers: { 'Content-Type': 'multipart/form-data' } };
     return id
@@ -454,7 +430,7 @@ export const marketApi = {
       : api.post<{ id: string }>('/market/listings', form, config);
   },
   remove: (id: string) => api.delete(`/market/listings/${id}`),
-  photoUrl: (id: string, photoId: string) => `${API_BASE_URL}/market/listings/${id}/photos/${photoId}`,
+  photoUrl: (id: string, photoId: string, thumbnail = false) => `${API_BASE_URL}/market/listings/${id}/photos/${photoId}${thumbnail ? '?thumbnail=true' : ''}`,
   reviews: (id: string, page: number, signal: AbortSignal) =>
     api.get<MarketReviews>(`/market/listings/${id}/reviews`, { params: { page }, signal }),
   saveReview: (id: string, rating: number, text: string) =>

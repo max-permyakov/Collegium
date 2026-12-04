@@ -10,6 +10,8 @@ public class MarketListing
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public MarketCategory Category { get; set; }
+    public MarketFormat Format { get; set; }
+    public MarketTerms Terms { get; set; }
     public string? TelegramUserName { get; set; }
     public DateTime CreatedAt { get; set; }
     public Guid Version { get; set; }
@@ -23,5 +25,6 @@ public class MarketPhoto
     public MarketListing Listing { get; set; } = null!;
     public int Position { get; set; }
     public string ContentType { get; set; } = string.Empty;
+    public byte[]? Thumbnail { get; set; }
     public byte[] Content { get; set; } = [];
 }

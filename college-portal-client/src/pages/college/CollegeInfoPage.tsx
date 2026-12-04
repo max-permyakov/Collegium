@@ -161,13 +161,11 @@ export function CollegeInfoPage() {
           <p className="text-dark-textMuted">Расписание, справочники и свободные аудитории</p>
         </div>
         <div className="flex items-center gap-2">
-          <Link to="/college-info/map">
-            <Button variant="secondary">Карта колледжа</Button>
-          </Link>
+          <Link to="/college-info/map" className="btn btn-secondary px-4 py-2">Карта колледжа</Link>
         </div>
       </div>
 
-      <div className="flex gap-2 rounded-xl bg-dark-border/40 p-1 w-fit max-w-full overflow-x-auto">
+      <div className="flex gap-2 rounded-xl bg-dark-border/40 p-1 w-fit max-w-full flex-wrap">
         {([
           ['schedule', 'Расписание'],
           ['teachers', 'Преподаватели'],
@@ -177,7 +175,7 @@ export function CollegeInfoPage() {
         ] as const).map(([value, label]) => (
           <button
             key={value}
-            onClick={() => setTab(value)}
+            aria-pressed={tab === value} onClick={() => setTab(value)}
             className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${tab === value ? 'bg-primary-500/20 text-primary-400' : 'text-dark-textMuted hover:text-dark-text'}`}
           >
             {label}

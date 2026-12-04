@@ -1,10 +1,11 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import axios from 'axios';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { useAuth } from '../../context/AuthContext';
 import { marketApi } from '../../services/api';
-import { marketCategories, type MarketCategory, type MarketListing } from '../../types/market';
+import { marketCategories, marketFormats, marketTerms, type MarketCategory, type MarketListing } from '../../types/market';
 import { extractErrorMessage, notifySuccess } from '../../utils/notify';
 
 const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
@@ -40,7 +41,9 @@ function ListingForm({ listing }: { listing?: MarketListing }) {
   const [description, setDescription] = useState(listing?.description ?? '');
   const [category, setCategory] = useState<MarketCategory | ''>(listing?.category ?? '');
   const [telegram, setTelegram] = useState(listing?.telegramUserName ?? '');
-  const [version] = useState(listing?.version);
+  const [format, setFormat] = useState(listing?.format ?? 'Unspecified');
+  const [terms, setTerms] = useState(listing?.terms ?? 'Unspecified');
+  const [version, setVersion] = useState(listing?.version);
   const [keepPhotos, setKeepPhotos] = useState(listing?.photoIds ?? []);
   const [newPhotos, setNewPhotos] = useState<File[]>([]);
   const [photoError, setPhotoError] = useState('');
@@ -54,6 +57,16 @@ function ListingForm({ listing }: { listing?: MarketListing }) {
       navigate(`/market/${data.id}`, { replace: true });
     },
   });
+
+  const conflict = useMutation({
+    mutationFn: async () => (await marketApi.get(listing!.id)).data,
+  });
+  function keepDraft(latest: MarketListing) {
+    setVersion(latest.version);
+    setKeepPhotos(current => latest.photoIds.filter(id => current.includes(id) || !listing?.photoIds.includes(id)));
+    conflict.reset();
+    save.reset();
+  }
 
   function addPhotos(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
@@ -76,6 +89,8 @@ function ListingForm({ listing }: { listing?: MarketListing }) {
     form.append('title', title.trim());
     form.append('description', description.trim());
     form.append('category', category);
+    form.append('format', format);
+    form.append('terms', terms);
     if (telegram.trim()) form.append('telegramUserName', telegram.trim());
     if (version) form.append('version', version);
     keepPhotos.forEach((id) => form.append('keepPhotoIds', id));
@@ -105,12 +120,21 @@ function ListingForm({ listing }: { listing?: MarketListing }) {
           <label className="block space-y-1">
             <span>Описание</span>
             <textarea className="input min-h-32" required maxLength={3000} value={description}
-              onChange={(event) => setDescription(event.target.value)} placeholder="Расскажите, чем можете помочь" />
+              onChange={(event) => setDescription(event.target.value)} placeholder="Например, вместе настроим SSH на Linux. После встречи вы сможете подключаться к серверу сами." />
           </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label>Формат<select className="input mt-1" value={format} onChange={e => setFormat(e.target.value as MarketListing['format'])}>
+              {Object.entries(marketFormats).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select></label>
+            <label>Условия<select className="input mt-1" value={terms} onChange={e => setTerms(e.target.value as MarketListing['terms'])}>
+              {Object.entries(marketTerms).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select></label>
+          </div>
           <label className="block space-y-1">
             <span>Telegram <span className="text-sm text-dark-textMuted">(необязательно)</span></span>
             <input className="input" maxLength={33} pattern="@?[A-Za-z0-9_]{5,32}" value={telegram}
               onChange={(event) => setTelegram(event.target.value)} placeholder="@username" />
+            <small className="text-dark-textMuted">Ссылка будет видна пользователям маркета.</small>
           </label>
           <div className="space-y-2">
             <label className="block space-y-1">
@@ -134,6 +158,7 @@ function ListingForm({ listing }: { listing?: MarketListing }) {
                 ))}
                 {newPhotos.map((file, index) => (
                   <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-2">
+                    <FilePreview file={file} />
                     <span className="min-w-0 break-all text-sm">{file.name}</span>
                     <Button type="button" size="sm" variant="ghost" aria-label={`Убрать ${file.name}`}
                       onClick={() => { setNewPhotos(newPhotos.filter((_, position) => position !== index)); setPhotoError(''); }}>
@@ -146,8 +171,20 @@ function ListingForm({ listing }: { listing?: MarketListing }) {
           </div>
         </fieldset>
         {save.isError && <p role="alert" className="text-red-400">{extractErrorMessage(save.error, 'Не удалось сохранить объявление.')}</p>}
+        {axios.isAxiosError(save.error) && save.error.response?.status === 409 && (
+          <section className="space-y-2 rounded-lg border border-dark-border p-3">
+            <p>Объявление изменилось в другой вкладке. Ваш черновик сохранён в форме.</p>
+            {conflict.data ? <>
+              <h2 className="font-semibold">{conflict.data.title}</h2><p className="whitespace-pre-wrap">{conflict.data.description}</p>
+              <p>{marketCategories[conflict.data.category]} · {marketFormats[conflict.data.format]} · {marketTerms[conflict.data.terms]}</p>
+              <p>Telegram {conflict.data.telegramUserName ?? 'не указан'} · Фото {conflict.data.photoIds.length}</p>
+              <Button type="button" onClick={() => keepDraft(conflict.data!)}>Продолжить со своим черновиком</Button>
+            </> : <Button type="button" loading={conflict.isPending} onClick={() => conflict.mutate()}>Загрузить версию для сравнения</Button>}
+            {conflict.isError && <p role="alert">Не удалось загрузить актуальную версию.</p>}
+          </section>
+        )}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" loading={save.isPending} disabled={!title.trim() || !description.trim() || !category}>
+          <Button type="submit" loading={save.isPending} disabled={photoCount > maxPhotos || !title.trim() || !description.trim() || !category}>
             {listing ? 'Сохранить' : 'Опубликовать'}
           </Button>
           {!save.isPending && <Link to={backTo} className="btn btn-ghost px-4 py-2.5">Отмена</Link>}
@@ -155,4 +192,14 @@ function ListingForm({ listing }: { listing?: MarketListing }) {
       </form>
     </div>
   );
+}
+
+function FilePreview({ file }: { file: File }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const preview = URL.createObjectURL(file);
+    setUrl(preview);
+    return () => URL.revokeObjectURL(preview);
+  }, [file]);
+  return url ? <img src={url} alt={file.name} className="h-14 w-20 rounded-lg object-cover" /> : null;
 }

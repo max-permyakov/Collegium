@@ -5,13 +5,16 @@ public record ScheduleResponseDto(
     bool IsHoliday,
     bool IsShort,
     LessonDto[] Lessons,
-    string Source = "diary"
+    string Source = "diary",
+    DateTime? UpdatedAt = null
 );
 
 public record WeekScheduleResponseDto(
     DateTime StartDate,
     DateTime EndDate,
-    ScheduleResponseDto[] Days
+    ScheduleResponseDto[] Days,
+    bool DiaryUnavailable = false,
+    DateTime? DiaryUpdatedAt = null
 );
 
 public record GroupScheduleRequestDto(

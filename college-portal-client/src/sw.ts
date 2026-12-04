@@ -35,6 +35,25 @@ const navigationRoute = new NavigationRoute(handler, {
 });
 registerRoute(navigationRoute);
 
+// Cache only public build assets. Authenticated API responses stay in the network layer.
+const assetCache = 'portal-static-' + __APP_VERSION__;
+registerRoute(({url}) => url.origin === self.location.origin &&
+  (/^\/assets\/[^/]+\.(js|css|png)$/.test(url.pathname) ||
+   /^\/(?:games\/|screens\/).*\.png$/.test(url.pathname) || url.pathname === '/college-map.png'),
+  async ({request}) => {
+    const cache = await caches.open(assetCache);
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    const response = await fetch(request);
+    if (response.ok && !response.headers.get('Content-Type')?.includes('text/html')) await cache.put(request, response.clone());
+    return response;
+  });
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys
+    .filter(key => key.startsWith('portal-static-') && key !== assetCache)
+    .map(key => caches.delete(key)))));
+});
+
 const API_BASE_URL =
   import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5221/api' : '/api');
 const DEFAULT_ICON = '/pwa-192x192.png';

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { word404Api } from '../../../services/api';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../../components/ui/Card';
@@ -34,10 +34,10 @@ function Tile({ letter, mark, delay, highlight }: {
   delay: number;
   highlight?: boolean;
 }) {
-  const colors = mark === 'correct' ? 'bg-emerald-500 text-white border-emerald-400'
-    : mark === 'present' ? 'bg-amber-500 text-white border-amber-400'
+  const colors = mark === 'correct' ? 'bg-emerald-400 text-slate-950 border-emerald-400'
+    : mark === 'present' ? 'bg-amber-400 text-slate-950 border-amber-400'
     : mark === 'absent' ? 'bg-slate-700/70 text-slate-300 border-slate-600'
-    : highlight ? 'bg-dark-surfaced/60 text-dark-text border-primary-400/50'
+    : highlight ? 'bg-dark-border/60 text-dark-text border-primary-400/50'
     : 'bg-dark-bg text-dark-text border-dark-border/70';
 
   return (
@@ -46,7 +46,7 @@ function Tile({ letter, mark, delay, highlight }: {
         ${colors} ${mark ? 'animate-pop' : ''}`}
       style={mark ? { animationDelay: `${delay}ms`, animationDuration: '250ms' } : undefined}
     >
-      {letter}
+      {letter}{mark && <span className="sr-only">{mark === 'correct' ? ' на месте' : mark === 'present' ? ' есть в другом месте' : ' отсутствует'}</span>}
     </div>
   );
 }
@@ -105,14 +105,14 @@ function VirtualKeyboard({ length, usedKeys, onKey, onEnter, onBackspace, disabl
   const keyClass = (key: string) => {
     const m = usedKeys[key];
     const base = 'flex-1 min-w-0 h-11 sm:h-12 flex items-center justify-center rounded-md text-xs sm:text-base font-bold select-none touch-manipulation transition-colors';
-    if (m === 'correct') return `${base} bg-emerald-500 text-white`;
-    if (m === 'present') return `${base} bg-amber-500 text-white`;
+    if (m === 'correct') return `${base} bg-emerald-400 text-slate-950`;
+    if (m === 'present') return `${base} bg-amber-400 text-slate-950`;
     if (m === 'absent') return `${base} bg-slate-700/60 text-slate-400`;
-    return `${base} bg-dark-surfaced/60 text-dark-text hover:bg-dark-surfaced active:bg-dark-surfaced`;
+    return `${base} bg-dark-border/60 text-dark-text hover:bg-dark-border active:bg-dark-border`;
   };
 
   const actionClass =
-    'flex-[1.8] min-w-0 h-11 sm:h-12 flex items-center justify-center rounded-md text-xs sm:text-sm font-bold bg-dark-surfaced/60 text-dark-text hover:bg-dark-surfaced active:bg-dark-surfaced select-none touch-manipulation transition-colors';
+    'flex-[1.8] min-w-0 h-11 sm:h-12 flex items-center justify-center rounded-md text-xs sm:text-sm font-bold bg-dark-border/60 text-dark-text hover:bg-dark-border active:bg-dark-border select-none touch-manipulation transition-colors';
 
   return (
     <div className="w-full max-w-[520px] mx-auto space-y-1.5 sm:space-y-2 select-none">
@@ -122,7 +122,7 @@ function VirtualKeyboard({ length, usedKeys, onKey, onEnter, onBackspace, disabl
             <button
               type="button"
               className={`${actionClass} ${disabled ? 'opacity-40' : ''}`}
-              onPointerDown={(e) => { e.preventDefault(); if (!disabled) onBackspace(); }}
+              aria-label="Удалить букву" disabled={disabled} onClick={onBackspace}
             >
               ⌫
             </button>
@@ -132,7 +132,7 @@ function VirtualKeyboard({ length, usedKeys, onKey, onEnter, onBackspace, disabl
               key={k}
               type="button"
               className={`${keyClass(k)} ${disabled ? 'opacity-40' : ''}`}
-              onPointerDown={(e) => { e.preventDefault(); if (!disabled) onKey(k); }}
+              disabled={disabled} onClick={() => onKey(k)}
             >
               {k}
             </button>
@@ -141,7 +141,7 @@ function VirtualKeyboard({ length, usedKeys, onKey, onEnter, onBackspace, disabl
             <button
               type="button"
               className={`${actionClass} ${disabled ? 'opacity-40' : ''}`}
-              onPointerDown={(e) => { e.preventDefault(); if (!disabled) onEnter(); }}
+              aria-label="Проверить слово" disabled={disabled} onClick={onEnter}
             >
               Enter
             </button>
@@ -214,35 +214,44 @@ export default function Word404Page() {
   const [board, setBoard] = useState<Word404LeaderboardDto | null>(null);
   const [boardLoading, setBoardLoading] = useState(true);
 
+  const boardRequest = useRef(0);
+  const roundRequest = useRef(0);
+  const guessPending = useRef(false);
   const fetchBoard = useCallback(async (len: number) => {
+    const request = ++boardRequest.current;
     setBoardLoading(true);
     try {
       const res = await word404Api.getLeaderboard(len);
-      setBoard(res.data ?? null);
-    } catch { setBoard(null); }
-    finally { setBoardLoading(false); }
+      if (request === boardRequest.current) setBoard(res.data ?? null);
+    } catch { if (request === boardRequest.current) setBoard(null); }
+    finally { if (request === boardRequest.current) setBoardLoading(false); }
   }, []);
 
   const startRound = useCallback(async (len: Word404Length) => {
+    const request = ++roundRequest.current;
     setLoading(true);
     setError('');
     setTyped('');
     try {
       const res = await word404Api.start(len);
-      setState(res.data ?? null);
-    } catch { setError('Не удалось начать раунд'); setState(null); }
-    finally { setLoading(false); }
+      if (request === roundRequest.current) setState(res.data ?? null);
+    } catch { if (request === roundRequest.current) { setError('Не удалось начать раунд'); setState(null); } }
+    finally { if (request === roundRequest.current) setLoading(false); }
   }, []);
 
   useEffect(() => {
     startRound(length);
-    fetchBoard(boardFilter);
-  }, [length, startRound, boardFilter, fetchBoard]);
+  }, [length, startRound]);
+
+  useEffect(() => { void fetchBoard(boardFilter); }, [boardFilter, fetchBoard]);
 
   const handleGuess = useCallback(async (guess: string) => {
-    if (!state?.roundId || state.status !== 'playing') return;
+    if (!state?.roundId || state.status !== 'playing' || guessPending.current) return;
+    guessPending.current = true;
+    const request = roundRequest.current;
     try {
       const res = await word404Api.guess(state.roundId, guess);
+      if (request !== roundRequest.current) return;
       const newState = res.data;
       if (newState) {
         setState(newState);
@@ -254,17 +263,17 @@ export default function Word404Page() {
         }
       }
     } catch {
-      setError('Ошибка отправки');
-    }
+      if (request === roundRequest.current) { setError('Не удалось отправить слово. Попробуйте ещё раз.'); setTyped(guess); }
+    } finally { guessPending.current = false; }
   }, [state, boardFilter, fetchBoard]);
 
   const onKey = (k: string) => {
-    if (!state || state.status !== 'playing') return;
+    if (!state || state.status !== 'playing' || guessPending.current) return;
     if (typed.length < length) setTyped(prev => prev + k);
   };
 
   const onEnter = () => {
-    if (!state || state.status !== 'playing') return;
+    if (!state || state.status !== 'playing' || guessPending.current) return;
     if (typed.length !== length) return;
     const guess = typed;
     setTyped('');
@@ -272,12 +281,15 @@ export default function Word404Page() {
   };
 
   const onBackspace = () => {
-    if (!state || state.status !== 'playing') return;
+    if (!state || state.status !== 'playing' || guessPending.current) return;
     setTyped(prev => prev.slice(0, -1));
   };
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (guessPending.current) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || !(e.target instanceof Element) || e.target.closest('input, textarea, select, [contenteditable=true]')) return;
+      if (e.key === 'Enter' && e.target.closest('button, a')) return;
       if (!state || state.status !== 'playing') {
         if (e.key === 'Enter' && state && (state.status === 'solved' || state.status === 'failed')) {
           startRound(length);
@@ -358,7 +370,7 @@ export default function Word404Page() {
       <div>
         <Link to="/games" className="text-sm text-dark-textMuted hover:text-primary-400">← Игры</Link>
         <h1 className="text-xl sm:text-2xl font-bold text-dark-text mt-1">404: Word Not Found</h1>
-        <p className="hidden sm:block text-dark-textMuted text-sm">Угадайте слово из 4, 5 или 6 букв за 6 попыток</p>
+        <p className="text-dark-textMuted text-sm">Угадайте слово из 4, 5 или 6 букв за 6 попыток</p>
       </div>
 
       {error && (
@@ -373,24 +385,24 @@ export default function Word404Page() {
               key={l}
               type="button"
               className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
-                length === l ? 'bg-primary-500 text-white' : 'bg-dark-surfaced/50 text-dark-textMuted hover:text-dark-text'
+                length === l ? 'bg-primary-500 text-slate-950' : 'bg-dark-border/50 text-dark-textMuted hover:text-dark-text'
               }`}
-              onClick={() => setLength(l as Word404Length)}
+              aria-pressed={length === l} onClick={() => setLength(l as Word404Length)}
             >
-              {l} буквы
+              {l} {l === 4 ? 'буквы' : 'букв'}
             </button>
           ))}
         </div>
-        <Button variant="ghost" size="sm" onClick={() => startRound(length)} disabled={loading}>
-          Сбросить
+        <Button variant="ghost" size="sm" onClick={() => setTyped('')} disabled={!typed || loading}>
+          Очистить
         </Button>
       </div>
 
       {/* Legend */}
       <Card padding="sm" className="border-dark-border/60">
         <div className="flex items-center justify-center gap-3 text-xs text-dark-textMuted flex-wrap">
-          <span className="flex items-center gap-1.5"><span className="w-5 h-5 rounded bg-emerald-500/80" /> Верно</span>
-          <span className="flex items-center gap-1.5"><span className="w-5 h-5 rounded bg-amber-500/80" /> Рядом</span>
+          <span className="flex items-center gap-1.5"><span className="w-5 h-5 rounded bg-emerald-500/80" /> На месте</span>
+          <span className="flex items-center gap-1.5"><span className="w-5 h-5 rounded bg-amber-500/80" /> Есть в другом месте</span>
           <span className="flex items-center gap-1.5"><span className="w-5 h-5 rounded bg-slate-700/60" /> Нет</span>
         </div>
       </Card>
@@ -431,7 +443,7 @@ export default function Word404Page() {
                 <div className={`mt-4 text-center text-sm font-semibold rounded-lg p-3 border ${
                   state?.status === 'solved' ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
                   : state?.status === 'failed' ? 'bg-red-500/10 text-red-300 border-red-500/30'
-                  : 'bg-dark-surfaced/50 text-dark-textMuted border-dark-border'
+                  : 'bg-dark-border/50 text-dark-textMuted border-dark-border'
                 }`}>
                   {statusMessage}
                   {(state?.status === 'solved' || state?.status === 'failed') && (
@@ -467,9 +479,9 @@ export default function Word404Page() {
             key={l}
             type="button"
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-              boardFilter === l ? 'bg-primary-500/20 text-primary-300 border border-primary-500/30' : 'bg-dark-surfaced/30 text-dark-textMuted'
+              boardFilter === l ? 'bg-primary-500/20 text-primary-300 border border-primary-500/30' : 'bg-dark-border/30 text-dark-textMuted'
             }`}
-            onClick={() => setBoardFilter(l)}
+            aria-pressed={boardFilter === l} onClick={() => setBoardFilter(l)}
           >
             {l === 0 ? 'Все' : `${l} букв`}
           </button>

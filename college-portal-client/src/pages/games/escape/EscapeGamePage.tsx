@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { gamesApi } from '../../../services/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../../components/ui/Card';
 import { escapeModeById, escapeModes } from './gameModes';
+import { obstacleBox, WORD_WIDTH_PAD } from './obstacleBox';
 import { Nickname } from '../../../components/profile/Nickname';
 import type { GameLeaderboard, GameModeId } from '../../../types';
 
@@ -26,7 +27,6 @@ const FLY_CHANCE = 0.3;
 const MIN_GAP = 260;
 const HIT_MARGIN = 7;
 const SCORE_DIVISOR = 8;
-const PLAYER_SPRITE_URL = '/games/player.png';
 const TRAIL_MIN_DELAY = 6;
 const TRAIL_MAX_DELAY = 14;
 const TRAIL_ALPHA = 1;
@@ -65,14 +65,10 @@ interface RunState {
 }
 
 interface RefsBundle {
-  sprite: HTMLImageElement | null;
-  spriteReady: boolean;
   imageCache: Map<string, HTMLImageElement>;
 }
 
 const spacesForSpeed = (speed: number) => MIN_GAP + speed * 30;
-
-const randomOf = <T,>(items: T[]): T => items[Math.floor(Math.random() * items.length)];
 
 const formatScore = (score: number) => String(score).padStart(5, '0');
 
@@ -104,7 +100,26 @@ const EscapeGamePage = () => {
   const boardFailed = shownBoard == null && board.failed;
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const pageRef = useRef<HTMLDivElement | null>(null);
+  const attempt = useRef({ seed: 0, ticket: '', inputs: '', pendingKeys: 0 });
+  const sequence = useRef(0);
+  const [phase, setPhase] = useState<'idle' | 'starting' | 'running' | 'saving'>('idle');
+  const [notice, setNotice] = useState('');
+  async function start() {
+    const id = ++sequence.current;
+    setPhase('starting');
+    setNotice('');
+    try {
+      const session = (await gamesApi.startRun(mode)).data;
+      if (sequence.current !== id) return;
+      attempt.current = { ...session, inputs: '', pendingKeys: 0 };
+      Object.assign(runRef.current, { status: 'running', speed: START_SPEED, runDistance: 0, spawnAcc: 0,
+        spawnGap: spacesForSpeed(START_SPEED), alt: 0, vy: 0, grounded: true, holdDuck: false,
+        obstacles: [], trail: [], trailAcc: 0, frameBlink: 0 });
+      setPhase('running');
+      setNotice('Зачётный забег');
+      canvasRef.current?.focus();
+    } catch { if (sequence.current === id) { setPhase('idle'); setNotice('Не удалось начать забег. Попробуйте ещё раз.'); } }
+  }
   const runRef = useRef<RunState>({
     status: 'idle',
     speed: START_SPEED,
@@ -121,17 +136,21 @@ const EscapeGamePage = () => {
         frameBlink: 0,
     hiScore: 0,
   });
-  const refsRef = useRef<RefsBundle>({ sprite: null, spriteReady: false, imageCache: new Map() });
+  const refsRef = useRef<RefsBundle>({ imageCache: new Map() });
   const hiScoreRef = useRef(0);
   const onGameOverRef = useRef<(score: number) => void>(() => {});
 
-  const handleGameOver = useCallback((score: number) => {
-    gamesApi.submitScore(GAME_ID, mode, score)
-      .then((r) => {
-        if (r.data?.personalBest != null) hiScoreRef.current = r.data.personalBest;
-        setLeaderboardKey((v) => v + 1);
-      })
-      .catch(() => {});
+  const handleGameOver = useCallback(() => {
+    const { ticket, inputs } = attempt.current;
+    if (!ticket) { setPhase('idle'); return; }
+    setPhase('saving');
+    setNotice('Проверяем результат…');
+    gamesApi.submitScore(GAME_ID, mode, ticket, inputs)
+      .then(({ data }) => {
+        hiScoreRef.current = data.personalBest;
+        setNotice('Результат сохранён · ' + data.score + ' очков · место ' + data.rank);
+        setLeaderboardKey(v => v + 1);
+      }).catch(() => setNotice('Сервер не подтвердил результат.')).finally(() => setPhase('idle'));
   }, [mode]);
 
   useEffect(() => {
@@ -153,35 +172,7 @@ const EscapeGamePage = () => {
   }, [mode, leaderboardKey]);
 
   const jump = useCallback(() => {
-    const s = runRef.current;
-    if (s.status === 'idle') {
-      s.status = 'running';
-    }
-    if (s.status === 'over') {
-      const hi = hiScoreRef.current;
-      runRef.current = {
-        status: 'running',
-        speed: START_SPEED,
-        runDistance: 0,
-        spawnAcc: 0,
-        spawnGap: spacesForSpeed(START_SPEED),
-        alt: 0,
-        vy: 0,
-        grounded: true,
-        holdDuck: false,
-        obstacles: [],
-        trail: [],
-        trailAcc: 0,
-        frameBlink: 0,
-        hiScore: hi,
-      };
-      return;
-    }
-    if (s.grounded) {
-      s.vy = JUMP_VY;
-      s.grounded = false;
-      s.holdDuck = false;
-    }
+    if (runRef.current.status === 'running') attempt.current.pendingKeys |= 1;
   }, []);
 
   useEffect(() => {
@@ -195,13 +186,6 @@ const EscapeGamePage = () => {
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const bundle = refsRef.current;
-
-    const sprite = new Image();
-    sprite.loading = 'eager';
-    sprite.src = PLAYER_SPRITE_URL;
-    bundle.sprite = sprite;
-    sprite.onload = () => { bundle.spriteReady = true; };
-    sprite.onerror = () => { bundle.spriteReady = false; };
 
     const getImage = (src: string) => {
       let img = bundle.imageCache.get(src);
@@ -244,27 +228,17 @@ const EscapeGamePage = () => {
 
     const spreadFont = (size: number) => `bold ${size}px "Segoe UI", system-ui, sans-serif`;
 
+    const random = () => {
+      const run = attempt.current;
+      run.seed = (Math.imul(run.seed, 1664525) + 1013904223) >>> 0;
+      return run.seed / 4294967296;
+    };
     const spawnObstacle = () => {
       const s = runRef.current;
-      const useFlying = Math.random() < FLY_CHANCE;
+      const useFlying = random() < FLY_CHANCE;
       const specs = useFlying ? config.flyingItems : config.groundItems;
-      const spec = randomOf(specs);
-      let w: number;
-      let h: number;
-      if (spec.image) {
-        h = spec.imageHeight ?? (useFlying ? 40 : 56);
-        w = spec.imageWidth ?? Math.round(h * 1.4);
-      } else if (spec.style === 'glyph') {
-        h = 34;
-        w = h * (spec.text.length > 2 ? 1.4 : 1);
-      } else if (spec.style === 'wave') {
-        h = 16;
-        w = 96;
-      } else {
-        h = 40;
-        ctx.font = spreadFont(15);
-        w = Math.max(48, ctx.measureText(spec.text).width + 22);
-      }
+      const spec = specs[Math.floor(random() * specs.length)];
+      const { w, h } = obstacleBox(spec, useFlying);
       const yTop = useFlying ? GROUND_Y - DUCK_H - 6 - h : GROUND_Y - h;
       s.obstacles.push({
         x: LOGICAL_W + 30,
@@ -276,7 +250,7 @@ const EscapeGamePage = () => {
         accent: config.accent,
         image: spec.image,
       });
-      s.spawnGap = spacesForSpeed(s.speed) + Math.random() * 220;
+      s.spawnGap = spacesForSpeed(s.speed) + random() * 220;
       s.spawnAcc = 0;
     };
 
@@ -284,6 +258,12 @@ const EscapeGamePage = () => {
       const s = runRef.current;
       if (s.status !== 'running') return;
 
+      const run = attempt.current;
+      const keys = run.pendingKeys | (s.holdDuck ? 2 : 0);
+      run.pendingKeys = 0;
+      run.inputs += String(keys);
+      if ((keys & 1) && s.grounded) { s.vy = JUMP_VY; s.grounded = false; }
+      if ((keys & 4) && !s.grounded) s.vy = Math.max(s.vy, 7);
       const scale = dt / STEP;
       s.speed = Math.min(MAX_SPEED, START_SPEED + s.runDistance * ACCEL);
       const move = s.speed * scale;
@@ -325,6 +305,10 @@ const EscapeGamePage = () => {
           onGameOverRef.current(Math.floor(s.runDistance / SCORE_DIVISOR));
           break;
         }
+      }
+      if (s.status === 'running' && run.inputs.length >= 18000) {
+        s.status = 'over';
+        onGameOverRef.current(Math.floor(s.runDistance / SCORE_DIVISOR));
       }
       s.obstacles = s.obstacles.filter((o) => o.x + o.w > -40);
     };
@@ -383,7 +367,14 @@ const EscapeGamePage = () => {
           ctx.textBaseline = 'bottom';
           ctx.fillText(o.text, o.x + o.w / 2, o.y + o.h);
         } else {
-          ctx.font = spreadFont(15);
+          const inner = o.w - WORD_WIDTH_PAD;
+          let size = 15;
+          ctx.font = spreadFont(size);
+          const measured = ctx.measureText(o.text).width;
+          if (measured > inner) {
+            size = Math.max(9, Math.floor((size * inner) / measured));
+            ctx.font = spreadFont(size);
+          }
           ctx.textBaseline = 'middle';
           ctx.fillText(o.text, o.x + o.w / 2, o.y + o.h / 2);
         }
@@ -416,8 +407,6 @@ const EscapeGamePage = () => {
       ctx.globalAlpha = TRAIL_ALPHA;
       if (trailImg && trailImg.complete && trailImg.naturalWidth > 0) {
         drawFitted(trailImg, gx, pTop, pW, pH);
-      } else if (bundle.spriteReady && bundle.sprite) {
-        drawFitted(bundle.sprite, gx, pTop, pW, pH);
       } else {
         ctx.fillStyle = s.status === 'over' ? '#64748b' : config.accent;
         roundRect(ctx, gx, pTop, pW, pH, 10);
@@ -433,26 +422,22 @@ const EscapeGamePage = () => {
       const pW = ducking ? DUCK_W : STAND_W;
       const pTop = GROUND_Y - s.alt - pH;
       ctx.save();
-      if (bundle.spriteReady && bundle.sprite) {
-        drawFitted(bundle.sprite, PLAYER_X, pTop, pW, pH);
+      ctx.fillStyle = s.status === 'over' ? '#64748b' : '#38bdf8';
+      roundRect(ctx, PLAYER_X, pTop, pW, pH, 10);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      const eyeY = pTop + pH * 0.32;
+      if (Math.floor(s.frameBlink / 100) % 8 === 0) {
+        ctx.fillRect(PLAYER_X + pW * 0.58, eyeY, pW * 0.2, 3);
+        ctx.fillRect(PLAYER_X + pW * 0.84, eyeY, pW * 0.12, 3);
       } else {
-        ctx.fillStyle = s.status === 'over' ? '#64748b' : '#38bdf8';
-        roundRect(ctx, PLAYER_X, pTop, pW, pH, 10);
+        const r = Math.max(2, pW * 0.06);
+        ctx.beginPath();
+        ctx.arc(PLAYER_X + pW * 0.66, eyeY, r, 0, Math.PI * 2);
+        ctx.arc(PLAYER_X + pW * 0.88, eyeY, r, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#0f172a';
-        const eyeY = pTop + pH * 0.32;
-        if (Math.floor(s.frameBlink / 100) % 8 === 0) {
-          ctx.fillRect(PLAYER_X + pW * 0.58, eyeY, pW * 0.2, 3);
-          ctx.fillRect(PLAYER_X + pW * 0.84, eyeY, pW * 0.12, 3);
-        } else {
-          const r = Math.max(2, pW * 0.06);
-          ctx.beginPath();
-          ctx.arc(PLAYER_X + pW * 0.66, eyeY, r, 0, Math.PI * 2);
-          ctx.arc(PLAYER_X + pW * 0.88, eyeY, r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.fillRect(PLAYER_X + pW * (ducking ? 0.85 : 0.9), pTop + pH * 0.55, 3, pH * 0.1);
       }
+      ctx.fillRect(PLAYER_X + pW * (ducking ? 0.85 : 0.9), pTop + pH * 0.55, 3, pH * 0.1);
       ctx.restore();
     };
 
@@ -509,17 +494,19 @@ const EscapeGamePage = () => {
         ctx.fillText('Игра окончена', LOGICAL_W / 2, LOGICAL_H * 0.3);
         ctx.fillStyle = '#94a3b8';
         ctx.font = '15px "Segoe UI", system-ui, sans-serif';
-        ctx.fillText('Пробел или клик — попробовать снова', LOGICAL_W / 2, LOGICAL_H * 0.3 + 42);
+        ctx.fillText('Новый забег можно начать под полем', LOGICAL_W / 2, LOGICAL_H * 0.3 + 42);
       }
       ctx.restore();
     };
 
+    let accumulated = 0;
     const loop = (time: number) => {
       raf = requestAnimationFrame(loop);
       const dt = Math.max(0, Math.min(time - lastTime, 33));
       lastTime = time;
       runRef.current.frameBlink += 1;
-      stepPhysics(dt);
+      accumulated += dt;
+      while (accumulated >= STEP) { accumulated -= STEP; stepPhysics(STEP); }
       draw();
     };
     raf = requestAnimationFrame(loop);
@@ -528,29 +515,28 @@ const EscapeGamePage = () => {
       t instanceof HTMLElement && (t.tagName === 'SELECT' || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
 
     const onKey = (e: KeyboardEvent) => {
-      if (isTypingTarget(e.target)) return;
+      if (runRef.current.status !== 'running' || isTypingTarget(e.target)) return;
       if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Enter') {
         e.preventDefault();
         jump();
       } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
         e.preventDefault();
         const s = runRef.current;
-        if (!s.grounded) s.vy = Math.max(s.vy, 7);
+        attempt.current.pendingKeys |= 4;
         s.holdDuck = true;
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code === 'ArrowDown' || e.code === 'KeyS') runRef.current.holdDuck = false;
     };
-    window.addEventListener('keydown', onKey);
+    canvas.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKeyUp);
 
     return () => {
+      sequence.current++;
       cancelAnimationFrame(raf);
-      window.removeEventListener('keydown', onKey);
+      canvas.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKeyUp);
-      bundle.sprite = null;
-      bundle.spriteReady = false;
     };
   }, [mode, config, jump]);
 
@@ -561,7 +547,7 @@ const EscapeGamePage = () => {
   };
 
   useEffect(() => {
-    const el = pageRef.current;
+    const el = canvasRef.current;
     if (!el) return;
 
     let startX = 0;
@@ -595,7 +581,7 @@ const EscapeGamePage = () => {
       } else {
         const s = runRef.current;
         if (s.status === 'running') {
-          if (!s.grounded) s.vy = Math.max(s.vy, 7);
+          attempt.current.pendingKeys |= 4;
           s.holdDuck = true;
           duckHeld = true;
         }
@@ -626,7 +612,7 @@ const EscapeGamePage = () => {
   const entries = shownBoard?.entries ?? [];
 
   return (
-    <div ref={pageRef} className="space-y-4">
+    <div className="space-y-4">
       <div>
         <Link to="/games" className="text-sm text-dark-textMuted hover:text-primary-400">← Игры</Link>
         <h1 className="text-2xl font-bold text-dark-text mt-1">{config.title}</h1>
@@ -636,9 +622,9 @@ const EscapeGamePage = () => {
       <Card>
         <div className="flex flex-wrap items-end justify-between gap-3 p-3 border-b border-dark-border">
           <div>
-            <label htmlFor="escape-mode" className="block text-xs text-dark-textMuted mb-1">Преподаватель</label>
+            <label htmlFor="escape-mode" className="block text-xs text-dark-textMuted mb-1">Режим</label>
             <select
-              id="escape-mode"
+              id="escape-mode" disabled={phase !== 'idle'}
               className="input text-sm"
               value={mode}
               onChange={(e) => {
@@ -665,12 +651,23 @@ const EscapeGamePage = () => {
             <span>Поверните телефон горизонтально — окно игры станет заметно больше</span>
           </div>
           <canvas
-            ref={canvasRef}
+            ref={canvasRef} tabIndex={0}
             onPointerDown={onCanvasPointerDown}
             className="w-full block rounded-xl bg-dark-bg border border-dark-border cursor-pointer touch-none select-none"
             style={{ aspectRatio: `${LOGICAL_W} / ${LOGICAL_H}` }}
             aria-label={`Игра ${config.title}`}
           />
+          <div className="mt-3 flex flex-wrap gap-2">
+            {phase === 'running' ? <>
+              <button className="btn btn-primary px-4 py-2" onClick={jump}>Прыжок</button>
+              <button className="btn btn-secondary touch-none px-4 py-2" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); runRef.current.holdDuck = true; attempt.current.pendingKeys |= 4; }} onLostPointerCapture={() => { runRef.current.holdDuck = false; }}>Присесть</button>
+            </> : <>
+              <button className="btn btn-primary px-4 py-2" disabled={phase !== 'idle'} onClick={() => void start()}>
+                {phase === 'starting' ? 'Готовим трассу…' : 'Начать забег'}
+              </button>
+            </>}
+          </div>
+          <p role="status" className="mt-2 text-sm">{notice}</p>
           <p className="text-xs text-dark-textMuted mt-2">
             {config.description}. На телефоне: свайп вверх — прыжок, свайп вниз — присесть.
           </p>

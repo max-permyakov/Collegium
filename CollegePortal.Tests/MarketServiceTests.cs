@@ -10,7 +10,7 @@ namespace CollegePortal.Tests;
 public class MarketServiceTests : IAsyncLifetime
 {
     private static readonly byte[] Photo = Convert.FromBase64String(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jC9sAAAAASUVORK5CYII=");
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN4N1MQAAQRAZlW8UNMAAAAAElFTkSuQmCC");
     private readonly CollegePortalDbContext _db = new(new DbContextOptionsBuilder<CollegePortalDbContext>()
         .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
     private readonly Guid _seller = Guid.NewGuid();
@@ -62,6 +62,9 @@ public class MarketServiceTests : IAsyncLifetime
         var photo = Assert.IsType<MarketPhotoDto>(await service.GetPhotoAsync(id, listing.PhotoIds[1], Ct));
         Assert.Equal("image/png", photo.ContentType);
         Assert.Equal(Photo, photo.Content);
+        var thumbnail = await service.GetPhotoAsync(id, listing.PhotoIds[1], Ct, thumbnail: true);
+        Assert.Equal("image/jpeg", thumbnail!.ContentType);
+        Assert.StartsWith("FFD8", Convert.ToHexString(thumbnail.Content));
     }
 
     [Fact]

@@ -303,7 +303,6 @@ public class AuthController : ControllerBase
         var result = await _authService.RefreshSessionAsync(refreshToken);
         if (result == null)
         {
-            ClearAuthCookies();
             return Unauthorized(new { message = "Сессия недействительна, войдите заново" });
         }
 
@@ -329,13 +328,11 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("logout")]
-    [Authorize]
+    [AllowAnonymous]
     public async Task<IActionResult> Logout()
     {
-        var userId = GetCurrentUserId();
         Request.Cookies.TryGetValue(RefreshCookieName, out var refreshToken);
-        if (userId.HasValue)
-            await _authService.LogoutAsync(userId.Value, refreshToken);
+        await _authService.LogoutAsync(refreshToken);
 
         ClearAuthCookies();
         return Ok(new { message = "Выход выполнен" });

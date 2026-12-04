@@ -6,5 +6,11 @@ public enum MarketCategory
     Coursework,
     Essay,
     Tutoring,
-    Other
+    Other,
+    Programming,
+    Linux,
+    Electronics
 }
+
+public enum MarketFormat { Unspecified, InPerson, Online, Either }
+public enum MarketTerms { Unspecified, Free, Exchange, Negotiable }

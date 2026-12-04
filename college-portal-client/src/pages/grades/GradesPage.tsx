@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { gradesApi, ratingApi } from '../../services/api';
@@ -9,7 +9,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { MarkTrendChart } from '../../components/grades/MarkTrendChart';
 import { GradeCalendar, type CalendarDayEntry } from '../../components/grades/GradeCalendar';
-import { pageCache } from '../../utils/pageCache';
+import { usePerformance } from '../../hooks/useStudyData';
 import { FunLoader } from '../../components/ambient/FunLoader';
 import { GRADES } from '../../components/ambient/loadPhrases';
 import { Nickname } from '../../components/profile/Nickname';
@@ -18,18 +18,19 @@ import {
   buildDayIndex,
   subjectsWithMarks,
 } from '../../utils/gradeCalendar';
-import type { GroupRating, PerformanceResponse } from '../../types';
+import { formatMoscowDateTime } from '../../utils/datetime';
+import type { GroupRating } from '../../types';
 
-const PERFORMANCE_CACHE_KEY = 'performance:overview';
+
 
 export function GradesPage() {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
-  const cachedPerformance = pageCache.get<PerformanceResponse>(PERFORMANCE_CACHE_KEY);
-  const [performance, setPerformance] = useState<PerformanceResponse | null>(cachedPerformance ?? null);
-  const [isLoading, setIsLoading] = useState(!cachedPerformance);
+  const performanceQuery = usePerformance();
+  const performance = performanceQuery.data ?? null;
+  const isLoading = performanceQuery.isLoading;
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [error, setError] = useState('');
+  const error = performanceQuery.isError ? 'Не удалось обновить оценки из дневника.' : '';
 
   // Выбранный предмет — состояние той же страницы: дизайн не меняется,
   // подставляется только график и календарь.
@@ -46,33 +47,11 @@ export function GradesPage() {
   // вместо пустых данных (админы — исключение, им оценки не тренирует дневник).
   const noDiary = !!user && user.role !== 'Admin' && user.hasDiaryLink === false;
 
-  const loadPerformance = useCallback(async (opts?: { silent?: boolean }) => {
-    if (!opts?.silent) setIsLoading(!pageCache.get(PERFORMANCE_CACHE_KEY));
-    try {
-      const res = await gradesApi.getPerformance();
-      pageCache.set(PERFORMANCE_CACHE_KEY, res.data);
-      setPerformance(res.data);
-      setError('');
-    } catch (err: any) {
-      if (err.response?.status === 502) {
-        setError('Сервис дневника недоступен. Попробуйте позже');
-      } else if (err.response?.status !== 403) {
-        setError(err.response?.data?.message || 'Не удалось загрузить оценки');
-      }
-    } finally {
-      if (!opts?.silent) setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadPerformance();
-  }, [loadPerformance]);
-
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
       await gradesApi.refresh();
-      await loadPerformance({ silent: true });
+      await performanceQuery.refetch({ throwOnError: true });
       toast.success('Оценки обновлены из дневника');
     } catch (err: any) {
       if (err.response?.status === 403 && err.response?.data?.code === 'diary_required') {
@@ -152,7 +131,7 @@ export function GradesPage() {
       <div className="max-w-xl mx-auto">
         <DiaryRequiredNotice
           title="Оценки живут в дневнике"
-          text="Без привязки к электронному дневнику мы не можем достать ваши оценки. Привяжите дневник в профиле — и здесь появятся календарь с оценками, средний балл и график.Да, это точно никуда не идет, кому нужны ваши оценки?"
+          text="Без привязки к электронному дневнику мы не можем достать ваши оценки. Привяжите дневник в профиле — и здесь появятся календарь с оценками, средний балл и график."
           buttonLabel="Привязать дневник"
         />
       </div>
@@ -163,23 +142,25 @@ export function GradesPage() {
     return <FunLoader pool={GRADES} label="Загрузка оценок" />;
   }
 
-  if (error) {
+  if (error && !performance) {
     return (
       <Card variant="hover" className="text-center py-12">
         <div className="text-red-400 mb-4">{error}</div>
-        <Button onClick={() => void loadPerformance()}>Попробовать снова</Button>
+        <Button onClick={() => void performanceQuery.refetch()}>Попробовать снова</Button>
       </Card>
     );
   }
 
   return (
     <div className="space-y-6">
+      {error && <p role="status">{error} Показаны сохранённые данные.</p>}
       {/* Header: big live average + tiny manual refresh icon */}
       <div className="flex items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-dark-text">Оценки</h1>
           <p className="text-dark-textMuted text-sm">
             Оценок за период: {marksCount}
+            {performanceQuery.dataUpdatedAt > 0 && <> · Обновлено {formatMoscowDateTime(performanceQuery.dataUpdatedAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</>}
             {selectedEntry && selectedEntry.averageMark != null && (
               <> · по предмету&nbsp;<span className="text-dark-text font-semibold">{selectedEntry.averageMark.toFixed(2)}</span></>
             )}

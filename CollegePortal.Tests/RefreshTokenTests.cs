@@ -47,9 +47,11 @@ public class RefreshTokenTests : IDisposable
 
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddEntityFrameworkInMemoryDatabase();
-        services.AddDbContext<CollegePortalDbContext>(options =>
-            options.UseInMemoryDatabase(databaseName));
+        var postgres = Environment.GetEnvironmentVariable("COLLEGIUM_TEST_POSTGRES");
+        services.AddDbContext<CollegePortalDbContext>(options => {
+            if (string.IsNullOrEmpty(postgres)) options.UseInMemoryDatabase(databaseName);
+            else options.UseNpgsql(postgres);
+        });
         services.AddIdentity<ApplicationUser, IdentityRole<Guid>>()
             .AddEntityFrameworkStores<CollegePortalDbContext>()
             .AddDefaultTokenProviders();
@@ -73,6 +75,7 @@ public class RefreshTokenTests : IDisposable
         httpContextAccessor.HttpContext = new DefaultHttpContext { RequestServices = _provider };
         _scope = _provider.CreateScope();
         _dbContext = _scope.ServiceProvider.GetRequiredService<CollegePortalDbContext>();
+        if (!string.IsNullOrEmpty(postgres)) _dbContext.Database.Migrate();
         _userManager = _scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         _authService = _scope.ServiceProvider.GetRequiredService<AuthService>();
     }
@@ -97,7 +100,7 @@ public class RefreshTokenTests : IDisposable
         result.RefreshToken.Should().NotBeNullOrEmpty();
         result.RefreshToken.Should().NotBe(rawToken);
 
-        var oldRow = await _dbContext.RefreshTokens.SingleAsync(t => t.TokenHash == Hash(rawToken));
+        var oldRow = await _dbContext.RefreshTokens.AsNoTracking().SingleAsync(t => t.TokenHash == Hash(rawToken));
         oldRow.RevokedAt.Should().NotBeNull("the presented token must be revoked on rotation");
 
         var newRow = await _dbContext.RefreshTokens.SingleAsync(t => t.TokenHash == Hash(result.RefreshToken));
@@ -149,7 +152,7 @@ public class RefreshTokenTests : IDisposable
     public async Task Refresh_WithRevokedToken_ReturnsNull()
     {
         var (user, rawToken) = await SeedSessionAsync();
-        await _authService.LogoutAsync(user.Id, rawToken);
+        await _authService.LogoutAsync(rawToken);
 
         var result = await _authService.RefreshSessionAsync(rawToken);
 
@@ -203,7 +206,7 @@ public class RefreshTokenTests : IDisposable
         });
         await _dbContext.SaveChangesAsync();
 
-        await _authService.LogoutAsync(user.Id, rawTokenA);
+        await _authService.LogoutAsync(rawTokenA);
 
         var rowA = await _dbContext.RefreshTokens.SingleAsync(t => t.TokenHash == Hash(rawTokenA));
         var rowB = await _dbContext.RefreshTokens.SingleAsync(t => t.TokenHash == Hash(rawTokenB));
@@ -231,6 +234,51 @@ public class RefreshTokenTests : IDisposable
         var rows = await _dbContext.RefreshTokens.Where(t => t.UserId == user.Id).ToListAsync();
         rows.Should().HaveCount(2);
         rows.Should().OnlyContain(t => t.RevokedAt != null);
+    }
+
+    [PostgresFact]
+    public async Task ParallelRefresh_OnlyOneSuccessorRemainsActive()
+    {
+        var (user, token) = await SeedSessionAsync();
+        async Task<LoginResponseDto?> Rotate()
+        {
+            using var scope = _provider.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<AuthService>().RefreshSessionAsync(token);
+        }
+        var results = await Task.WhenAll(Rotate(), Rotate());
+        Assert.Single(results, r => r != null);
+        Assert.Equal(1, await _dbContext.RefreshTokens.CountAsync(t => t.UserId == user.Id && t.RevokedAt == null));
+    }
+
+    [PostgresFact]
+    public async Task RankedReplay_ConcurrentSubmissionsKeepOneBest()
+    {
+        var (user, _) = await SeedSessionAsync();
+        var protection = new EphemeralDataProtectionProvider();
+        var game = new GameService(_dbContext, protection);
+        var attempt = game.Start(user.Id, "escape", "physics")!;
+        var frames = Enumerable.Range(1, 350).First(n => RunnerReplay.Score(attempt.Seed, new string('0', n)).HasValue);
+        var run = new GameScoreSubmissionRequestDto("physics", attempt.Ticket, new string('0', frames));
+        Assert.Null(await game.SubmitScoreAsync(user.Id, "escape", run));
+        await Task.Delay(TimeSpan.FromSeconds(frames / 60d));
+        async Task<GameScoreSubmissionDto?> Submit()
+        {
+            using var scope = _provider.CreateScope();
+            return await new GameService(scope.ServiceProvider.GetRequiredService<CollegePortalDbContext>(), protection)
+                .SubmitScoreAsync(user.Id, "escape", run);
+        }
+        var results = await Task.WhenAll(Submit(), Submit());
+        Assert.All(results, result => Assert.Equal(RunnerReplay.Score(attempt.Seed, run.Inputs), result?.PersonalBest));
+        Assert.Single(results, r => r!.IsPersonalBest);
+    }
+
+    private sealed class PostgresFactAttribute : FactAttribute
+    {
+        public PostgresFactAttribute()
+        {
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("COLLEGIUM_TEST_POSTGRES")))
+                Skip = "Requires a disposable PostgreSQL test database.";
+        }
     }
 
     private async Task<(ApplicationUser User, string RawToken)> SeedSessionAsync(bool isActive = true)

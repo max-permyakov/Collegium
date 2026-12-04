@@ -55,13 +55,15 @@ public class AssignmentService : IAssignmentService
             .ToArrayAsync(ct);
     }
 
-    public async Task<AssignmentDto?> GetByIdAsync(Guid id, CancellationToken ct = default)
+    public async Task<AssignmentDto?> GetByIdAsync(Guid id, Guid viewerId, CancellationToken ct = default)
     {
+        var canModerate = await CanModerateAsync(viewerId, ct);
         var assignment = await _dbContext.Assignments
             .AsNoTracking()
             .Include(a => a.StudyGroup)
             .Include(a => a.CreatedBy)
-            .FirstOrDefaultAsync(a => a.Id == id, ct);
+            .FirstOrDefaultAsync(a => a.Id == id && (canModerate || _dbContext.StudentProfiles.Any(
+                profile => profile.UserId == viewerId && profile.StudyGroupId == a.StudyGroupId)), ct);
 
         if (assignment == null)
             return null;

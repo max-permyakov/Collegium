@@ -12,7 +12,7 @@ public interface IAuthService
     Task<LoginResponseDto?> RefreshSessionAsync(string refreshToken, CancellationToken ct = default);
 
     // Revokes only the given refresh token so other devices stay signed in.
-    Task LogoutAsync(Guid userId, string? refreshToken, CancellationToken ct = default);
+    Task LogoutAsync(string? refreshToken, CancellationToken ct = default);
 
     // Revokes every refresh token of the account (ban / role change).
     Task RevokeAllRefreshTokensAsync(Guid userId, CancellationToken ct = default);

@@ -83,7 +83,7 @@ export default defineConfig({
           },
         ],
       },
-      injectManifest:{globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+      injectManifest:{globPatterns: ['index.html', 'favicon.svg', 'pwa-192x192.png', 'assets/index-*.{js,css}', 'assets/jsx-runtime-*.js', 'assets/QueryClientProvider-*.js'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024},
       
       devOptions: {
