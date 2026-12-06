@@ -22,7 +22,6 @@ const loadClaimPrimaryAdminPage = () => import('./pages/auth/ClaimPrimaryAdminPa
 const loadHomePage = () => import('./pages/home/HomePage').then(m => ({ default: m.HomePage }));
 const loadSchedulePage = () => import('./pages/schedule/SchedulePage').then(m => ({ default: m.SchedulePage }));
 const loadGradesPage = () => import('./pages/grades/GradesPage').then(m => ({ default: m.GradesPage }));
-const loadAssignmentsPage = () => import('./pages/assignments/AssignmentsPage').then(m => ({ default: m.AssignmentsPage }));
 const loadNewsPage = () => import('./pages/news/NewsPage').then(m => ({ default: m.NewsPage }));
 const loadAdminPage = () => import('./pages/admin/AdminPage').then(m => ({ default: m.AdminPage }));
 const loadProfilePage = () => import('./pages/profile/ProfilePage').then(m => ({ default: m.ProfilePage }));
@@ -52,7 +51,6 @@ const ClaimPrimaryAdminPage = lazy(loadClaimPrimaryAdminPage);
 const HomePage = lazy(loadHomePage);
 const SchedulePage = lazy(loadSchedulePage);
 const GradesPage = lazy(loadGradesPage);
-const AssignmentsPage = lazy(loadAssignmentsPage);
 const NewsPage = lazy(loadNewsPage);
 const AdminPage = lazy(loadAdminPage);
 const ProfilePage = lazy(loadProfilePage);
@@ -237,7 +235,6 @@ function AppRoutes() {
         <Route path="grades/subject" element={<GradesSubjectRedirect />} />
         {/* Объединённая страница оценок/успеваемости; старый alias остаётся. */}
         <Route path="performance" element={<Navigate to="/grades" replace />} />
-        <Route path="assignments" element={<AssignmentsPage />} />
         <Route path="news" element={<NewsPage />} />
         <Route path="knowledge" element={<KnowledgeBasePage />} />
         <Route path="market" element={<MarketPage />} />

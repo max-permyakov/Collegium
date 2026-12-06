@@ -56,11 +56,6 @@ export const CHATS = [
   'Дешифруем ваши сообщения',
 ];
 
-export const ASSIGNMENTS = [
-  'Считаем дедлайны на пальцах…',
-  'Спрашиваем, кто не сдал…',
-];
-
 export const NEWS = [
   'Распечатываем объявления…',
   'Свежие новости, прям с принтера…',
@@ -93,10 +88,6 @@ const BY_ROUTE: Array<{ test: (path: string) => boolean; phrases: string[] }> = 
   {
     test: (p) => p.startsWith('/chats') || p.startsWith('/clubs'),
     phrases: CHATS,
-  },
-  {
-    test: (p) => p.startsWith('/assignments'),
-    phrases: ASSIGNMENTS,
   },
   {
     test: (p) => p.startsWith('/news'),

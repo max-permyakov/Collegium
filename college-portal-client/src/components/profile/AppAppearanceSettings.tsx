@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { useAppAppearance } from '../../context/AppAppearanceContext';
 import { referralsApi } from '../../services/api';
 import {
+  APPEARANCE_MUTATION_KEY,
+  APPEARANCE_QUERY_KEY,
   APP_THEMES,
   appThemeOption,
   CUSTOM_GRADIENT_THEME,
@@ -16,69 +19,65 @@ import { fileToAppBackgroundDataUrl } from '../../utils/image';
 import { Button } from '../ui/Button';
 import type { AppAppearanceDto, SetAppAppearanceRequest } from '../../types';
 
-const APPEARANCE_QUERY_KEY = ['referrals', 'appearance'] as const;
-
 /** Matches `AppThemeCatalog` on the server. */
 const BLUR_LIMITS = { min: 0, max: 40, default: 18 };
 const OPACITY_LIMITS = { min: 20, max: 100, default: 100 };
 
 /**
  * Full-site appearance controls: theme picker plus the personal background
- * image with blur/opacity. Owns the `['referrals','appearance']` query, which
- * `AppAppearanceProvider` also reads, so every change repaints the whole portal.
+ * image with blur/opacity.
  *
  * Hooks run unconditionally; the ownership gate returns after all of them so
  * the hook order never changes between renders.
  */
 export function AppAppearanceSettings() {
   const queryClient = useQueryClient();
-
-  const query = useQuery<AppAppearanceDto>({
+  const { data: appearance, isLoading } = useQuery({
     queryKey: APPEARANCE_QUERY_KEY,
     queryFn: async () => (await referralsApi.getAppAppearance()).data,
     staleTime: 30_000,
   });
 
-  const data = query.data;
+  const {
+    owned,
+    theme,
+    backgroundImageUrl: imageUrl,
+    backgroundBlur,
+    backgroundOpacity,
+    gradientStart,
+    gradientEnd,
+    previewGradient,
+  } = useAppAppearance();
 
-  // Optimistic mirror so sliders and theme tiles react before the round-trip.
-  const [preview, setPreview] = useState<{
-    theme?: string | null;
-    backgroundBlur?: number;
-    backgroundOpacity?: number;
-    gradientStart?: string;
-    gradientEnd?: string;
-  }>({});
+  const [previewBlur, setPreviewBlur] = useState<number | null>(null);
+  const [previewOpacity, setPreviewOpacity] = useState<number | null>(null);
 
   const commit = useMutation({
+    mutationKey: APPEARANCE_MUTATION_KEY,
+    // The API returns the full appearance for every partial update.
+    scope: { id: 'app-appearance' },
     mutationFn: (payload: SetAppAppearanceRequest) =>
       referralsApi.setAppAppearance(payload),
-    onSuccess: (response) => {
+    onSuccess: async (response) => {
       if (!response.data.success) {
         toast.error(response.data.error || 'Не удалось сохранить оформление');
-        setPreview({});
         return;
       }
 
       const result = response.data;
-      // Push the confirmed state straight into the shared cache: the provider
-      // outside the router applies the theme and background immediately.
-      queryClient.setQueryData<AppAppearanceDto>(APPEARANCE_QUERY_KEY, (previous) => ({
-        owned: previous?.owned ?? true,
+      await queryClient.cancelQueries({ queryKey: APPEARANCE_QUERY_KEY });
+      queryClient.setQueryData<AppAppearanceDto>(APPEARANCE_QUERY_KEY, (previous) => previous && ({
+        owned: previous.owned,
         theme: result.theme ?? null,
         backgroundBlur: result.backgroundBlur,
         backgroundOpacity: result.backgroundOpacity,
         hasBackgroundImage: result.hasBackgroundImage,
         backgroundImageUpdatedAt: result.backgroundImageUpdatedAt ?? null,
-        gradientStart: result.gradientStart ?? previous?.gradientStart ?? null,
-        gradientEnd: result.gradientEnd ?? previous?.gradientEnd ?? null,
+        gradientStart: result.gradientStart ?? previous.gradientStart ?? null,
+        gradientEnd: result.gradientEnd ?? previous.gradientEnd ?? null,
       }));
-      setPreview({});
     },
     onError: (error) => {
-      setPreview({});
-      // A colour preview may have already repainted the portal; refetch so the
-      // gradient falls back to the last saved values.
       void queryClient.invalidateQueries({ queryKey: APPEARANCE_QUERY_KEY });
       const e = error as { response?: { data?: { error?: string } } };
       toast.error(e.response?.data?.error || 'Не удалось сохранить оформление');
@@ -111,11 +110,11 @@ export function AppAppearanceSettings() {
   };
 
   // ── guards (after every hook) ────────────────────────────────
-  if (query.isLoading) {
+  if (isLoading) {
     return <p className="py-4 text-center text-sm text-dark-textMuted">Загрузка...</p>;
   }
 
-  if (!data) {
+  if (!appearance) {
     return (
       <p className="py-4 text-center text-sm text-dark-textMuted">
         Не удалось загрузить настройки оформления
@@ -123,7 +122,7 @@ export function AppAppearanceSettings() {
     );
   }
 
-  if (!data.owned) {
+  if (!owned) {
     return (
       <div className="space-y-3">
         <p className="text-sm leading-relaxed text-dark-textMuted">
@@ -138,40 +137,9 @@ export function AppAppearanceSettings() {
     );
   }
 
-  const theme = preview.theme !== undefined ? preview.theme : data.theme ?? DEFAULT_APP_THEME;
-  const blur = preview.backgroundBlur ?? data.backgroundBlur;
-  const opacity = preview.backgroundOpacity ?? data.backgroundOpacity;
+  const blur = previewBlur ?? backgroundBlur;
+  const opacity = previewOpacity ?? backgroundOpacity;
   const activeTheme = appThemeOption(theme);
-  const gradientStart =
-    preview.gradientStart ?? normalizeHexColor(data.gradientStart) ?? DEFAULT_GRADIENT_START;
-  const gradientEnd =
-    preview.gradientEnd ?? normalizeHexColor(data.gradientEnd) ?? DEFAULT_GRADIENT_END;
-
-  const imageUrl = data.hasBackgroundImage
-    ? referralsApi.appBackgroundImageUrl(data.backgroundImageUpdatedAt)
-    : null;
-
-  const pickTheme = (code: string) => {
-    setPreview((prev) => ({ ...prev, theme: code }));
-    // Repaint the portal immediately; `onError` refetches if the save fails.
-    queryClient.setQueryData<AppAppearanceDto>(APPEARANCE_QUERY_KEY, (previous) =>
-      previous ? { ...previous, theme: code === DEFAULT_APP_THEME ? null : code } : previous,
-    );
-    commit.mutate({ theme: code });
-  };
-
-  // Colours repaint the whole portal while the picker is open, so the preview
-  // goes through the shared cache the provider reads. A failed save refetches
-  // the confirmed values and the gradient reverts.
-  const previewGradient = (
-    field: 'gradientStart' | 'gradientEnd',
-    hex: string,
-  ) => {
-    setPreview((prev) => ({ ...prev, [field]: hex }));
-    queryClient.setQueryData<AppAppearanceDto>(APPEARANCE_QUERY_KEY, (previous) =>
-      previous ? { ...previous, [field]: hex } : previous,
-    );
-  };
 
   return (
     <div className="space-y-4">
@@ -189,7 +157,7 @@ export function AppAppearanceSettings() {
               type="button"
               aria-pressed={selected}
               title={option.description}
-              onClick={() => pickTheme(option.code)}
+              onClick={() => commit.mutate({ theme: option.code })}
               disabled={commit.isPending}
               className={`group relative overflow-hidden rounded-2xl border p-3 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-70 ${
                 selected
@@ -229,13 +197,13 @@ export function AppAppearanceSettings() {
             <GradientColorInput
               label="Первый цвет"
               value={gradientStart}
-              onChange={(hex) => previewGradient('gradientStart', hex)}
+              onPreview={(hex) => previewGradient('gradientStart', hex)}
               onCommit={(hex) => commit.mutate({ gradientStart: hex })}
             />
             <GradientColorInput
               label="Второй цвет"
               value={gradientEnd}
-              onChange={(hex) => previewGradient('gradientEnd', hex)}
+              onPreview={(hex) => previewGradient('gradientEnd', hex)}
               onCommit={(hex) => commit.mutate({ gradientEnd: hex })}
             />
           </div>
@@ -253,7 +221,7 @@ export function AppAppearanceSettings() {
           <div
             aria-hidden="true"
             className="absolute inset-0 bg-cover bg-center"
-            style={{ backgroundImage: `url("${imageUrl}")`, filter: `blur(${blur}px)`, transform: 'scale(1.06)' }}
+            style={{ backgroundImage: `url("${imageUrl}")`, filter: `blur(${blur}px)`, opacity: opacity / 100, transform: 'scale(1.06)' }}
           />
           <div aria-hidden="true" className="absolute inset-0 bg-dark-bg/45" />
           <div className="relative flex h-full flex-col justify-between p-3">
@@ -313,20 +281,20 @@ export function AppAppearanceSettings() {
           label="Размытие"
           suffix=" px"
           value={blur}
-          confirmed={data.backgroundBlur}
+          confirmed={backgroundBlur}
           min={BLUR_LIMITS.min}
           max={BLUR_LIMITS.max}
-          onPreview={(value) => setPreview((prev) => ({ ...prev, backgroundBlur: value }))}
+          onPreview={setPreviewBlur}
           onCommit={(value) => commit.mutate({ backgroundBlur: value })}
         />
         <RangeInput
           label="Непрозрачность"
           suffix="%"
           value={opacity}
-          confirmed={data.backgroundOpacity}
+          confirmed={backgroundOpacity}
           min={OPACITY_LIMITS.min}
           max={OPACITY_LIMITS.max}
-          onPreview={(value) => setPreview((prev) => ({ ...prev, backgroundOpacity: value }))}
+          onPreview={setPreviewOpacity}
           onCommit={(value) => commit.mutate({ backgroundOpacity: value })}
         />
       </div>
@@ -343,13 +311,6 @@ export function AppAppearanceSettings() {
           size="sm"
           disabled={commit.isPending}
           onClick={() => {
-            setPreview({
-              theme: DEFAULT_APP_THEME,
-              backgroundBlur: BLUR_LIMITS.default,
-              backgroundOpacity: OPACITY_LIMITS.default,
-              gradientStart: DEFAULT_GRADIENT_START,
-              gradientEnd: DEFAULT_GRADIENT_END,
-            });
             commit.mutate({
               theme: DEFAULT_APP_THEME,
               backgroundBlur: BLUR_LIMITS.default,
@@ -377,11 +338,11 @@ interface RangeInputProps {
   suffix: string;
   /** Live value shown by the control (server value or optimistic preview). */
   value: number;
-  /** Last value the server confirmed; commits only when the user differs. */
+  /** Current portal value, including any save in progress. */
   confirmed: number;
   min: number;
   max: number;
-  onPreview: (value: number) => void;
+  onPreview: (value: number | null) => void;
   onCommit: (value: number) => void;
 }
 
@@ -412,8 +373,9 @@ function RangeInput({
   const commit = () => {
     const next = pendingRef.current;
     pendingRef.current = null;
-    if (next === null || next === confirmed) return;
-    onCommit(next);
+    if (next === null) return;
+    if (next !== confirmed) onCommit(next);
+    onPreview(null);
   };
 
   return (
@@ -465,66 +427,40 @@ interface GradientColorInputProps {
   /** Current live `#rrggbb` value (always valid). */
   value: string;
   /** Live preview while the picker is open. */
-  onChange: (hex: string) => void;
-  /** Persist the final colour once the picker loses focus. */
+  onPreview: (hex: string | null) => void;
+  /** Persist the final colour when the native picker confirms it. */
   onCommit: (hex: string) => void;
 }
 
-function GradientColorInput({ label, value, onChange, onCommit }: GradientColorInputProps) {
-  // Baseline = colour the server last confirmed. Tracked locally because the
-  // live preview also writes the shared cache, which would otherwise look like
-  // a confirmed value and skip the save.
-  const lastSavedRef = useRef(value);
-  const dirtyRef = useRef(false);
-  const timerRef = useRef<number | null>(null);
+function GradientColorInput({ label, value, onPreview, onCommit }: GradientColorInputProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const commitValue = useEffectEvent((raw: string) => {
+    const color = normalizeHexColor(raw);
+    if (color) onCommit(color);
+    onPreview(null);
+  });
+  const clearPreview = useEffectEvent(() => onPreview(null));
 
-  // External updates (server response, reset button) resync the baseline as
-  // long as the user is not mid-edit.
   useEffect(() => {
-    if (!dirtyRef.current) lastSavedRef.current = value;
-  }, [value]);
+    const input = inputRef.current;
+    if (!input) return;
 
-  const commitValue = (hex: string) => {
-    dirtyRef.current = false;
-    if (hex === lastSavedRef.current) return;
-    lastSavedRef.current = hex;
-    onCommit(hex);
-  };
-
-  const clearTimer = () => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  };
-
-  // Native colour pickers fire `input` continuously while dragging and do not
-  // always blur when they close, so the final value is also saved on a short
-  // debounce. Blur commits immediately.
-  const handleChange = (raw: string) => {
-    const hex = normalizeHexColor(raw);
-    if (!hex) return;
-    dirtyRef.current = true;
-    onChange(hex);
-    clearTimer();
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null;
-      commitValue(hex);
-    }, 500);
-  };
-
-  useEffect(() => clearTimer, []);
+    // React's onChange also fires during live edits. Native change fires on commit.
+    const handleChange = () => commitValue(input.value);
+    input.addEventListener('change', handleChange);
+    return () => {
+      input.removeEventListener('change', handleChange);
+      clearPreview();
+    };
+  }, []);
 
   return (
     <label className="flex items-center gap-2 text-xs text-dark-textMuted">
       <input
+        ref={inputRef}
         type="color"
         value={value}
-        onChange={(e) => handleChange(e.target.value)}
-        onBlur={() => {
-          clearTimer();
-          commitValue(value);
-        }}
+        onInput={(event) => onPreview(event.currentTarget.value)}
         className="h-9 w-9 shrink-0 cursor-pointer rounded-lg border border-dark-border bg-transparent p-0.5"
         aria-label={label}
       />

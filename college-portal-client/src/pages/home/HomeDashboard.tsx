@@ -4,7 +4,6 @@ import { useAuth } from '../../context/AuthContext';
 import { scheduleApi } from '../../services/api';
 import { gradesApi } from '../../services/api';
 import { newsApi } from '../../services/api';
-import { assignmentsApi } from '../../services/api';
 import { Button } from '../../components/ui/Button';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -29,7 +28,6 @@ import type {
   Lesson,
   ScheduleDay,
   AnnouncementListItem,
-  AssignmentListItem,
   PerformanceResponse,
 } from '../../types';
 
@@ -41,7 +39,6 @@ interface DashboardData {
   weekStart?: string;
   performance?: PerformanceResponse | null;
   news?: AnnouncementListItem[];
-  assignments?: AssignmentListItem[];
 }
 
 /** Monday-first week start (ISO 'YYYY-MM-DD') for an arbitrary date. */
@@ -105,10 +102,9 @@ export default function HomeDashboard() {
     try {
       const weekStartStr = moscowWeekStartISO();
 
-      const [scheduleRes, newsRes, assignmentsRes, perfRes] = await Promise.allSettled([
+      const [scheduleRes, newsRes, perfRes] = await Promise.allSettled([
         scheduleApi.getWeek(weekStartStr),
         newsApi.getNews(user.studentProfile?.studyGroupId),
-        assignmentsApi.getMyAssignments(),
         // Без дневника оценки взять неоткуда — не ходим в API впустую.
         user.role !== 'Admin' && user.hasDiaryLink === false
           ? Promise.resolve({ data: null as PerformanceResponse | null })
@@ -140,7 +136,6 @@ export default function HomeDashboard() {
           weekStart: keepsLoadedWeek ? weekStart : prev.weekStart,
           performance: perfRes.status === 'fulfilled' ? perfRes.value.data : null,
           news: newsRes.status === 'fulfilled' ? newsRes.value.data?.slice(0, 3) : [],
-          assignments: assignmentsRes.status === 'fulfilled' ? assignmentsRes.value.data?.slice(0, 3) : [],
         };
         pageCache.set(cacheKey, next);
         return next;
@@ -366,7 +361,7 @@ export default function HomeDashboard() {
           </Card>
         </div>
 
-      <div className="lg:col-span-2 grid gap-4 lg:grid-cols-2">
+      <div className="lg:col-span-2">
         <Card variant="hover">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Календарь оценок</CardTitle>
@@ -387,36 +382,6 @@ export default function HomeDashboard() {
                 Нет оценок за период.{' '}
                 <Link to="/grades" className="text-primary-400 hover:underline">Обновить из дневника</Link>
               </p>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card variant="hover">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>Задания</CardTitle>
-            <Link to="/assignments">
-              <Button variant="ghost" size="sm">Все задания</Button>
-            </Link>
-          </CardHeader>
-          <CardContent>
-            {dashboardData.assignments && dashboardData.assignments.length > 0 ? (
-              <div className="space-y-2">
-                {dashboardData.assignments.map(assignment => (
-                  <Link key={assignment.id} to="/assignments" className="block">
-                    <div className="flex items-center justify-between p-3 rounded-xl bg-dark-bg border border-dark-border hover:border-primary-500/50 transition-colors">
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-dark-text truncate">{assignment.title}</p>
-                        <p className="text-sm text-dark-textMuted">{assignment.studyGroupName} • {formatMoscowDate(assignment.dueAt, { day: 'numeric', month: 'short' })}</p>
-                      </div>
-                      <Badge variant={new Date(assignment.dueAt) < new Date() ? 'danger' : 'warning'}>
-                        {new Date(assignment.dueAt) < new Date() ? 'Просрочено' : 'Активно'}
-                      </Badge>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <p className="text-dark-textMuted text-center py-8">Нет активных заданий</p>
             )}
           </CardContent>
         </Card>

@@ -63,7 +63,6 @@ const HELP = [
   'chat        — чаты',
   'clubs       — кружки',
   'news        — новости',
-  'assignments — задания',
   'games       — игры (нужен дневник)',
   'map         — карта колледжа',
   'profile     — профиль',
@@ -194,10 +193,6 @@ export function SecretTerminal() {
       case 'news':
       case 'новости':
         nav('/news');
-        break;
-      case 'assignments':
-      case 'дз':
-        nav('/assignments');
         break;
       case 'map':
       case 'карта':

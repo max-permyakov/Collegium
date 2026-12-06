@@ -34,13 +34,6 @@ const MENU_TILES: MenuTile[] = [
     tone: 'from-emerald-500/20 to-teal-500/5',
   },
   {
-    to: '/assignments',
-    title: 'Задания',
-    hint: 'Домашние работы',
-    icon: '📋',
-    tone: 'from-teal-500/20 to-emerald-500/5',
-  },
-  {
     to: '/news',
     title: 'Новости',
     hint: 'Объявления колледжа',

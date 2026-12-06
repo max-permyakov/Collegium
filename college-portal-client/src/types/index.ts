@@ -237,44 +237,6 @@ export interface NewsCommentDto {
   userNicknameColor?: string | null;
 }
 
-export interface Assignment {
-  id: string;
-  title: string;
-  description: string;
-  dueAt: string;
-  studyGroupId: string;
-  studyGroupName: string;
-  createdById: string;
-  createdByName: string;
-  createdAt: string;
-  updatedAt?: string;
-}
-
-export interface AssignmentListItem {
-  id: string;
-  title: string;
-  description: string;
-  dueAt: string;
-  studyGroupId: string;
-  studyGroupName: string;
-  createdByName: string;
-  createdAt: string;
-}
-
-export interface CreateAssignmentDto {
-  title: string;
-  description: string;
-  dueAt: string;
-  studyGroupId: string;
-}
-
-export interface UpdateAssignmentDto {
-  title: string;
-  description: string;
-  dueAt: string;
-  studyGroupId: string;
-}
-
 export interface WeekScheduleResponse {
   diaryUnavailable?: boolean;
   diaryUpdatedAt?: string | null;

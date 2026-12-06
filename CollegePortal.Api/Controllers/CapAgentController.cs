@@ -72,7 +72,7 @@ public class CapAgentController(CollegePortalDbContext db, IHttpClientFactory cl
         messages.Add(new("user", question.Text.Trim()));
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
-        request.Content = JsonContent.Create(new { model = "cap-agent", messages, max_tokens = 300, temperature = 0.4 });
+        request.Content = JsonContent.Create(new { model = "cap-agent", messages, max_tokens = 30000, temperature = 0.4 });
         string? answer;
         try
         {

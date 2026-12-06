@@ -77,6 +77,8 @@ export const DEFAULT_APP_THEME = 'default';
 export const CUSTOM_GRADIENT_THEME = 'custom-gradient';
 export const DEFAULT_GRADIENT_START = '#ec4899';
 export const DEFAULT_GRADIENT_END = '#8b5cf6';
+export const APPEARANCE_QUERY_KEY = ['referrals', 'appearance'] as const;
+export const APPEARANCE_MUTATION_KEY = ['save-app-appearance'] as const;
 
 export function appThemeOption(code?: string | null): AppThemeOption {
   return APP_THEMES.find((theme) => theme.code === code) ?? APP_THEMES[0];

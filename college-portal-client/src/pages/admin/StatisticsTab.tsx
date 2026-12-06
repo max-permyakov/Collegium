@@ -151,7 +151,6 @@ export function StatisticsTab() {
         <StatCard label="Защищённых админов" value={data.protectedAdmins} accent="text-yellow-400" />
         <StatCard label="Учебных групп" value={data.totalGroups} />
         <StatCard label="Новостей" value={data.totalAnnouncements} />
-        <StatCard label="Заданий" value={data.totalAssignments} />
         <StatCard label="Входов за 7 / 30 дней" value={`${data.logins.last7Days} / ${data.logins.last30Days}`} />
       </div>
 

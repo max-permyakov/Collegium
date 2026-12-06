@@ -1141,16 +1141,14 @@ html[data-app-theme='custom-gradient'] {
   --color-dark-textMuted: #b6a6d6;
 }
 
-html[data-app-theme='gradient'] body {
-  background-image: linear-gradient(130deg, #140a24, #2a1046, #3b1a63, #1b0b33, #140a24);
-  background-size: 400% 400%;
-  animation: app-gradient-shift 24s ease infinite;
+html[data-app-theme='gradient'] {
+  --app-theme-gradient: linear-gradient(130deg, #140a24, #2a1046, #3b1a63, #1b0b33, #140a24);
 }
 
 /* Пользовательский градиент: цвета приходят из `--app-gradient-start/end`,
  * которые выставляет AppAppearanceProvider из настроек аккаунта. */
-html[data-app-theme='custom-gradient'] body {
-  background-image: linear-gradient(
+html[data-app-theme='custom-gradient'] {
+  --app-theme-gradient: linear-gradient(
     130deg,
     color-mix(in srgb, var(--app-gradient-start, #ec4899) 18%, #0b0614),
     color-mix(in srgb, var(--app-gradient-start, #ec4899) 46%, #170c2a),
@@ -1158,7 +1156,14 @@ html[data-app-theme='custom-gradient'] body {
     color-mix(in srgb, var(--app-gradient-end, #8b5cf6) 20%, #0d0718),
     color-mix(in srgb, var(--app-gradient-start, #ec4899) 18%, #0b0614)
   );
-  background-size: 400% 400%;
+}
+
+/* Вуаль сохраняет градиент поверх фоновой картинки. */
+html[data-app-theme='gradient'] :is(body, .app-background-scrim),
+html[data-app-theme='custom-gradient'] :is(body, .app-background-scrim) {
+  background-image: var(--app-theme-gradient);
+  background-attachment: fixed;
+  background-size: 200% 200%;
   animation: app-gradient-shift 24s ease infinite;
 }
 
@@ -1173,8 +1178,9 @@ html[data-app-theme='custom-gradient'] body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html[data-app-theme='gradient'] body,
-  html[data-app-theme='custom-gradient'] body {
+  html[data-app-theme='gradient'] :is(body, .app-background-scrim),
+  html[data-app-theme='custom-gradient'] :is(body, .app-background-scrim) {
+    background-size: 100% 100%;
     animation: none;
   }
 }

@@ -237,6 +237,42 @@ docker compose exec db pg_restore -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES
 Ключи Data Protection лежат в томе `dpkeys` — без них после потери тома
 невозможно расшифровать данные дневника, поэтому их тоже стоит бэкапить.
 
+В рабочей установке пользовательские файлы хранятся на домашнем Linux в
+`/srv/collegium-files/{chat-files,knowledge-files,rewards}`. VPS подключает
+эти каталоги через NFSv4 по Tailscale. Рабочий `docker-compose.override.yml`
+задаёт для томов `chatfiles`, `knowledgefiles` и `rewardfiles` драйвер
+`local` с параметрами `type: nfs`, `o: addr=100.93.145.55,nfsvers=4.2,proto=tcp,rw,hard`
+и `device` соответственно `:/chat-files`, `:/knowledge-files`, `:/rewards`.
+Имена томов Docker — `collegium_home_chatfiles`, `collegium_home_knowledgefiles`
+и `collegium_home_rewardfiles`. Используйте этот override при обновлении API.
+При недоступности домашнего сервера файловые операции могут ждать восстановления
+соединения. В резервную копию домашнего сервера включайте весь `/srv/collegium-files`
+вместе с дампом PostgreSQL.
+
+Дамп PostgreSQL сохраняет карточки базы знаний. Для скачивания по прежним
+ссылкам нужны и оригиналы файлов из тома `knowledgefiles`: путь каждого
+оригинала относительно корня тома записан в `KnowledgeFiles.StorageKey`.
+Сохраняйте дерево каталогов вместе с дампом и храните копию вне VPS.
+
+После обновления Compose, перед открытием загрузок, проверьте работающий API.
+Команда должна вывести имя постоянного тома напротив `/data/knowledge-files`,
+а следующая — тот же путь внутри контейнера.
+
+```bash
+docker inspect cp-api --format '{{range .Mounts}}{{println .Name .Destination}}{{end}}'
+docker compose exec -T api printenv Knowledge__FilesRoot
+```
+
+Если API ещё пишет в `/app/Storage/knowledge-files`, перед пересозданием
+остановите API и скопируйте этот каталог через `docker cp` из остановленного
+контейнера. Перенесите содержимое в постоянный том и сверьте контрольные суммы.
+Для резервной копии уже подключённого тома во время паузы загрузок:
+
+```bash
+mkdir -p backup
+docker compose exec -T api tar -C /data/knowledge-files -czf - . > "backup/knowledge-files-$(date -u +%Y%m%dT%H%M%SZ).tgz"
+```
+
 ## 7. Полезные команды
 
 ```bash

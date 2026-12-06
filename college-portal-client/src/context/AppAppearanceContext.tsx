@@ -1,15 +1,19 @@
-import { createContext, useContext, useEffect, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useMutationState, useQuery } from '@tanstack/react-query';
 import { referralsApi } from '../services/api';
 import { useAuth } from './AuthContext';
 import {
+  APPEARANCE_MUTATION_KEY,
+  APPEARANCE_QUERY_KEY,
   CUSTOM_GRADIENT_THEME,
   DEFAULT_APP_THEME,
   DEFAULT_GRADIENT_END,
   DEFAULT_GRADIENT_START,
   normalizeHexColor,
 } from '../utils/appTheme';
-import type { AppAppearanceDto } from '../types';
+import type { AppAppearanceDto, SetAppAppearanceRequest } from '../types';
+
+type GradientField = 'gradientStart' | 'gradientEnd';
 
 interface AppAppearanceContextValue {
   appearance: AppAppearanceDto | null;
@@ -20,6 +24,7 @@ interface AppAppearanceContextValue {
   backgroundOpacity: number;
   gradientStart: string;
   gradientEnd: string;
+  previewGradient: (field: GradientField, color: string | null) => void;
 }
 
 const AppAppearanceContext = createContext<AppAppearanceContextValue | undefined>(undefined);
@@ -34,24 +39,31 @@ export function AppAppearanceProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth();
 
   const query = useQuery<AppAppearanceDto>({
-    queryKey: ['referrals', 'appearance'],
+    queryKey: APPEARANCE_QUERY_KEY,
     queryFn: async () => (await referralsApi.getAppAppearance()).data,
     enabled: isAuthenticated,
     staleTime: 5 * 60 * 1000,
   });
 
+  const pendingChanges = useMutationState({
+    filters: { mutationKey: APPEARANCE_MUTATION_KEY, exact: true, status: 'pending' },
+    select: (mutation) => mutation.state.variables as SetAppAppearanceRequest,
+  });
+  const pending: SetAppAppearanceRequest = Object.assign({}, ...pendingChanges);
+  const [gradientPreview, setGradientPreview] = useState<Partial<Record<GradientField, string | null>>>({});
   const data = query.data;
-  const owned = data?.owned === true;
-  const theme = owned ? data?.theme ?? DEFAULT_APP_THEME : DEFAULT_APP_THEME;
-  const backgroundBlur = data?.backgroundBlur ?? 18;
-  const backgroundOpacity = data?.backgroundOpacity ?? 100;
+  const owned = isAuthenticated && data?.owned === true;
+  const theme = owned ? pending.theme ?? data?.theme ?? DEFAULT_APP_THEME : DEFAULT_APP_THEME;
+  const backgroundBlur = pending.backgroundBlur ?? data?.backgroundBlur ?? 18;
+  const backgroundOpacity = pending.backgroundOpacity ?? data?.backgroundOpacity ?? 100;
   const backgroundImageUrl =
     owned && data?.hasBackgroundImage
       ? referralsApi.appBackgroundImageUrl(data.backgroundImageUpdatedAt)
       : null;
-  const gradientStart =
-    normalizeHexColor(data?.gradientStart) ?? DEFAULT_GRADIENT_START;
-  const gradientEnd = normalizeHexColor(data?.gradientEnd) ?? DEFAULT_GRADIENT_END;
+  const gradientStart = gradientPreview.gradientStart ?? pending.gradientStart
+    ?? normalizeHexColor(data?.gradientStart) ?? DEFAULT_GRADIENT_START;
+  const gradientEnd = gradientPreview.gradientEnd ?? pending.gradientEnd
+    ?? normalizeHexColor(data?.gradientEnd) ?? DEFAULT_GRADIENT_END;
 
   useEffect(() => {
     const root = document.documentElement;
@@ -95,6 +107,9 @@ export function AppAppearanceProvider({ children }: { children: ReactNode }) {
         backgroundOpacity,
         gradientStart,
         gradientEnd,
+        previewGradient: (field, color) => setGradientPreview((previous) =>
+          (previous[field] ?? null) === color ? previous : { ...previous, [field]: color },
+        ),
       }}
     >
       {backgroundImageUrl && (

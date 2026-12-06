@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { newsApi, assignmentsApi, adminApi, adminSupportApi } from '../../services/api';
+import { newsApi, adminApi, adminSupportApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -9,7 +9,6 @@ import { Input } from '../../components/ui/Input';
 import { Textarea } from '../../components/ui/Input';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/Tabs';
 import { NewsImageField } from '../../components/news/NewsImageField';
-import { shortName } from '../../utils/names';
 import { notifyFailure, notifySuccess } from '../../utils/notify';
 import { StatisticsTab } from './StatisticsTab';
 import { ReferralsTab } from './ReferralsTab';
@@ -20,16 +19,13 @@ import { MapTab } from './MapTab';
 import { SupportInboxTab } from './SupportInboxTab';
 import { Word404Tab } from './Word404Tab';
 import { formatMoscowDate, moscowDateTimeInputValue, moscowInputToUtc } from '../../utils/datetime';
-import type { AnnouncementListItem, CreateAnnouncementDto, AssignmentListItem, CreateAssignmentDto, ChatListItemDto } from '../../types';
+import type { AnnouncementListItem, CreateAnnouncementDto, ChatListItemDto } from '../../types';
 import type { StatisticsDto } from '../../types/admin';
-import { FunLoader } from '../../components/ambient/FunLoader';
-import { ADMIN } from '../../components/ambient/loadPhrases';
 
 export function AdminPage() {
   const { hasPermission, user } = useAuth();
   const canManageUsers = hasPermission('UsersManage');
   const canManageNews = hasPermission('NewsManage');
-  const canManageAssignments = hasPermission('AssignmentsManage');
   const canManageClubs = hasPermission('ClubsManage');
   const canManageMap = hasPermission('MapManage');
   const canManageGames = hasPermission('GamesManage');
@@ -38,14 +34,10 @@ export function AdminPage() {
   const isAdmin = user?.role === 'Admin';
 
   const [announcements, setAnnouncements] = useState<AnnouncementListItem[]>([]);
-  const [assignments, setAssignments] = useState<AssignmentListItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
   const [showCreateNews, setShowCreateNews] = useState(false);
-  const [showCreateAssignment, setShowCreateAssignment] = useState(false);
   const [editingNews, setEditingNews] = useState<AnnouncementListItem | null>(null);
-  const [editingAssignment, setEditingAssignment] = useState<AssignmentListItem | null>(null);
   const [isExporting, setIsExporting] = useState(false);
 
   const { data: statistics } = useQuery<StatisticsDto>({
@@ -70,9 +62,7 @@ export function AdminPage() {
       ? 'audit'
       : canManageNews
         ? 'news'
-        : canManageAssignments
-          ? 'assignments'
-          : canManageClubs
+        : canManageClubs
             ? 'clubs'
             : canManageGames
               ? 'word404'
@@ -91,30 +81,16 @@ export function AdminPage() {
   const [isUploadingNewsImage, setIsUploadingNewsImage] = useState(false);
   const [newsImageError, setNewsImageError] = useState('');
 
-  const [assignmentForm, setAssignmentForm] = useState<CreateAssignmentDto>({
-    title: '',
-    description: '',
-    dueAt: moscowDateTimeInputValue(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)),
-    studyGroupId: '',
-  });
-
   const formatDate = (dateStr: string) =>
     formatMoscowDate(dateStr, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   const loadData = async () => {
-    setIsLoading(true);
     setError('');
     try {
-      const [newsRes, assignmentsRes] = await Promise.allSettled([
-        newsApi.getNews(),
-        assignmentsApi.getMyAssignments(),
-      ]);
-      if (newsRes.status === 'fulfilled') setAnnouncements(newsRes.value.data || []);
-      if (assignmentsRes.status === 'fulfilled') setAssignments(assignmentsRes.value.data || []);
+      const newsRes = await newsApi.getNews();
+      setAnnouncements(newsRes.data || []);
     } catch {
       setError('Не удалось загрузить данные');
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -207,63 +183,12 @@ export function AdminPage() {
     }
   };
 
-  const handleCreateAssignment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    try {
-      await assignmentsApi.createAssignment({ ...assignmentForm, dueAt: moscowInputToUtc(assignmentForm.dueAt) });
-      setShowCreateAssignment(false);
-      setAssignmentForm({ title: '', description: '', dueAt: moscowDateTimeInputValue(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)), studyGroupId: '' });
-      loadData();
-      notifySuccess('Задание создано');
-    } catch (err) {
-      const e2 = err as { response?: { data?: { message?: string } } };
-      setError(e2.response?.data?.message || 'Ошибка создания задания');
-      notifyFailure(err, 'Ошибка создания задания');
-    }
-  };
-
-  const handleUpdateAssignment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingAssignment) return;
-    setError('');
-    try {
-      await assignmentsApi.updateAssignment(editingAssignment.id, { ...assignmentForm, dueAt: moscowInputToUtc(assignmentForm.dueAt) });
-      setEditingAssignment(null);
-      setAssignmentForm({ title: '', description: '', dueAt: moscowDateTimeInputValue(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)), studyGroupId: '' });
-      loadData();
-      notifySuccess('Задание сохранено');
-    } catch (err) {
-      const e2 = err as { response?: { data?: { message?: string } } };
-      setError(e2.response?.data?.message || 'Ошибка обновления задания');
-      notifyFailure(err, 'Ошибка обновления задания');
-    }
-  };
-
-  const handleDeleteAssignment = async (id: string) => {
-    if (!confirm('Удалить это задание?')) return;
-    setError('');
-    try {
-      await assignmentsApi.deleteAssignment(id);
-      loadData();
-      notifySuccess('Задание удалено');
-    } catch (err) {
-      const e2 = err as { response?: { data?: { message?: string } } };
-      setError(e2.response?.data?.message || 'Ошибка удаления задания');
-      notifyFailure(err, 'Ошибка удаления задания');
-    }
-  };
-
   const resetNewsForm = () => {
     setNewsForm({ title: '', body: '', publishedAt: moscowDateTimeInputValue(), studyGroupId: undefined, isPublished: true, imageUrl: null });
     setNewsImageError('');
   };
 
-  const resetAssignmentForm = () => {
-    setAssignmentForm({ title: '', description: '', dueAt: moscowDateTimeInputValue(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)), studyGroupId: '' });
-  };
-
-  const hasDashboardTab = canManageUsers || canViewAudit || canManageNews || canManageAssignments || canManageClubs || canManageMap || canManageGames || isAdmin;
+  const hasDashboardTab = canManageUsers || canViewAudit || canManageNews || canManageClubs || canManageMap || canManageGames || isAdmin;
 
   if (!hasDashboardTab) {
     return (
@@ -289,11 +214,6 @@ export function AdminPage() {
           {canManageNews && (
             <Button onClick={() => { setShowCreateNews(true); setEditingNews(null); resetNewsForm(); }}>
               + Новость
-            </Button>
-          )}
-          {canManageAssignments && (
-            <Button onClick={() => { setShowCreateAssignment(true); setEditingAssignment(null); resetAssignmentForm(); }}>
-              + Задание
             </Button>
           )}
           {canManageUsers && (
@@ -329,7 +249,6 @@ export function AdminPage() {
             {canManageUsers && <TabsTrigger value="users">👥 Пользователи</TabsTrigger>}
             {canViewAudit && <TabsTrigger value="audit">🕓 Аудит</TabsTrigger>}
             {canManageNews && <TabsTrigger value="news">📰 Новости</TabsTrigger>}
-            {canManageAssignments && <TabsTrigger value="assignments">📝 Задания</TabsTrigger>}
             {canManageClubs && <TabsTrigger value="clubs">🎓 Кружки</TabsTrigger>}
             {canManageGames && <TabsTrigger value="word404">🔤 404: Word</TabsTrigger>}
             {canManageMap && <TabsTrigger value="map">🗺️ Карта</TabsTrigger>}
@@ -456,85 +375,6 @@ export function AdminPage() {
                 <p className="text-dark-textMuted mb-4">Нет новостей</p>
                 <Button onClick={() => { setShowCreateNews(true); setEditingNews(null); resetNewsForm(); }}>
                   Создать первую новость
-                </Button>
-              </Card>
-            )}
-          </div>
-          )}
-        </TabsContent>
-
-        <TabsContent value="assignments">
-          {canManageAssignments && (
-          <div className="space-y-4">
-            {(showCreateAssignment || editingAssignment) && (
-              <Card variant="hover">
-                <CardHeader>
-                  <CardTitle>{editingAssignment ? 'Редактирование задания' : 'Создание задания'}</CardTitle>
-                </CardHeader>
-                <form onSubmit={editingAssignment ? handleUpdateAssignment : handleCreateAssignment} className="p-4 space-y-4">
-                  <Input label="Название" value={assignmentForm.title} onChange={e => setAssignmentForm({...assignmentForm, title: e.target.value})} placeholder="Название задания" required />
-                  <Textarea label="Описание" value={assignmentForm.description} onChange={e => setAssignmentForm({...assignmentForm, description: e.target.value})} placeholder="Описание задания" required rows={3} />
-                  <Input label="Срок сдачи" type="datetime-local" value={assignmentForm.dueAt} onChange={e => setAssignmentForm({...assignmentForm, dueAt: e.target.value})} required />
-                  <div className="w-full">
-                    <label className="block text-sm font-medium text-dark-text mb-1.5">Учебная группа</label>
-                    <select
-                      className="input"
-                      value={assignmentForm.studyGroupId}
-                      onChange={e => setAssignmentForm({...assignmentForm, studyGroupId: e.target.value})}
-                      required
-                    >
-                      <option value="">Выберите группу</option>
-                      {groups.map(g => (
-                        <option key={g.id} value={g.id}>{g.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button type="submit" className="flex-1">{editingAssignment ? 'Сохранить' : 'Создать'}</Button>
-                    <Button type="button" variant="secondary" onClick={() => { setShowCreateAssignment(false); setEditingAssignment(null); resetAssignmentForm(); }}>Отмена</Button>
-                  </div>
-                </form>
-              </Card>
-            )}
-
-            {isLoading ? (
-              <FunLoader compact pool={ADMIN} label="Загрузка заданий" />
-            ) : assignments.length > 0 ? (
-              <div className="space-y-2">
-                {assignments.map((item) => (
-                  <Card key={item.id} variant="hover">
-                    <CardContent className="p-4">
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-1">
-                            <Badge variant={new Date(item.dueAt) < new Date() ? 'danger' : 'primary'}>
-                              {new Date(item.dueAt) < new Date() ? 'Просрочено' : 'Активно'}
-                            </Badge>
-                          </div>
-                          <h3 className="font-medium text-dark-text truncate">{item.title}</h3>
-                          <p className="text-sm text-dark-textMuted line-clamp-1 mt-1">{item.description}</p>
-                          <div className="flex flex-wrap items-center gap-2 mt-2 text-xs text-dark-textMuted">
-                            <span>📚 {item.studyGroupName}</span>
-                            <span>👨‍🏫 {shortName(item.createdByName)}</span>
-                            <span>📅 {formatDate(item.dueAt)}</span>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <Button variant="ghost" size="sm" onClick={() => { setEditingAssignment(item); setAssignmentForm({ title: item.title, description: item.description, dueAt: moscowDateTimeInputValue(new Date(item.dueAt)), studyGroupId: item.studyGroupId }); }}>
-                            ✏️
-                          </Button>
-                          <Button variant="danger" size="sm" onClick={() => handleDeleteAssignment(item.id)}>🗑️</Button>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            ) : (
-              <Card variant="hover" className="text-center py-12">
-                <p className="text-dark-textMuted mb-4">Нет заданий</p>
-                <Button onClick={() => { setShowCreateAssignment(true); setEditingAssignment(null); resetAssignmentForm(); }}>
-                  Создать первое задание
                 </Button>
               </Card>
             )}
