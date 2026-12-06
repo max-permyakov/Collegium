@@ -1121,8 +1121,7 @@ html[data-app-theme='light'] ::selection {
   color: #0b1220;
 }
 
-html[data-app-theme='gradient'],
-html[data-app-theme='custom-gradient'] {
+html[data-app-theme='gradient'] {
   color-scheme: dark;
   --color-primary-50: #fdf2f8;
   --color-primary-100: #fce7f3;
@@ -1139,22 +1138,61 @@ html[data-app-theme='custom-gradient'] {
   --color-dark-border: #3d2a5c;
   --color-dark-text: #f7f1ff;
   --color-dark-textMuted: #b6a6d6;
-}
-
-html[data-app-theme='gradient'] {
   --app-theme-gradient: linear-gradient(130deg, #140a24, #2a1046, #3b1a63, #1b0b33, #140a24);
 }
 
 /* Пользовательский градиент: цвета приходят из `--app-gradient-start/end`,
  * которые выставляет AppAppearanceProvider из настроек аккаунта. */
 html[data-app-theme='custom-gradient'] {
+  color-scheme: dark;
+  --app-gradient-first: var(--app-gradient-start, #ec4899);
+  --app-gradient-last: var(--app-gradient-end, #8b5cf6);
+  --app-gradient-tint: color-mix(in srgb, var(--app-gradient-first) 40%, var(--app-gradient-last));
+  --app-gradient-first-shade: color-mix(in srgb, var(--app-gradient-first) 36%, #101010);
+  --app-gradient-last-shade: color-mix(in srgb, var(--app-gradient-last) 36%, #101010);
+  --color-dark-bg: color-mix(in srgb, var(--app-gradient-tint) 22%, #151515);
+  --color-dark-card: color-mix(in srgb, var(--app-gradient-tint) 29%, #181818);
+  --color-dark-border: color-mix(in srgb, var(--app-gradient-tint) 40%, #3a3a3a);
+  --color-dark-text: #f7f7f7;
+  --color-dark-textMuted: #e6e6e6;
+  --color-primary-50: color-mix(in srgb, var(--app-gradient-tint) 5%, white);
+  --color-primary-100: color-mix(in srgb, var(--app-gradient-tint) 10%, white);
+  --color-primary-200: color-mix(in srgb, var(--app-gradient-tint) 15%, white);
+  --color-primary-300: color-mix(in srgb, var(--app-gradient-tint) 22%, white);
+  --color-primary-400: color-mix(in srgb, var(--app-gradient-tint) 30%, white);
+  --color-primary-500: color-mix(in srgb, var(--app-gradient-tint) 20%, #525252);
+  --color-primary-600: color-mix(in srgb, var(--app-gradient-tint) 24%, #444);
+  --color-primary-700: color-mix(in srgb, var(--app-gradient-tint) 28%, #323232);
+  --color-primary-800: color-mix(in srgb, var(--app-gradient-tint) 32%, #202020);
+  --color-primary-900: color-mix(in srgb, var(--app-gradient-tint) 36%, #101010);
   --app-theme-gradient: linear-gradient(
     130deg,
-    color-mix(in srgb, var(--app-gradient-start, #ec4899) 18%, #0b0614),
-    color-mix(in srgb, var(--app-gradient-start, #ec4899) 46%, #170c2a),
-    color-mix(in srgb, var(--app-gradient-end, #8b5cf6) 50%, #1b0b33),
-    color-mix(in srgb, var(--app-gradient-end, #8b5cf6) 20%, #0d0718),
-    color-mix(in srgb, var(--app-gradient-start, #ec4899) 18%, #0b0614)
+    var(--app-gradient-first-shade),
+    var(--app-gradient-last-shade),
+    var(--app-gradient-first-shade)
+  );
+}
+
+html[data-app-theme='custom-gradient'] .btn-primary {
+  color: white;
+  box-shadow:
+    0 10px 15px -3px color-mix(in srgb, var(--app-gradient-tint) 25%, transparent),
+    0 4px 6px -2px color-mix(in srgb, var(--app-gradient-tint) 10%, transparent);
+}
+
+html[data-app-theme='custom-gradient'] .btn-primary:hover:not(:active) {
+  background-color: var(--color-primary-600);
+}
+
+html[data-app-theme='custom-gradient'] :is(.ambient-drift-1, .ambient-drift-3) {
+  background-image: radial-gradient(
+    closest-side, color-mix(in srgb, var(--app-gradient-first) 12%, transparent), transparent 72%
+  );
+}
+
+html[data-app-theme='custom-gradient'] :is(.ambient-drift-2, .ambient-drift-4) {
+  background-image: radial-gradient(
+    closest-side, color-mix(in srgb, var(--app-gradient-last) 10%, transparent), transparent 72%
   );
 }
 

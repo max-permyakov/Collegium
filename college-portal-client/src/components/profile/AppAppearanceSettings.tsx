@@ -149,7 +149,7 @@ export function AppAppearanceSettings() {
           const selected = theme === option.code;
           const swatch =
             option.code === CUSTOM_GRADIENT_THEME
-              ? `linear-gradient(135deg, #140a24 0%, ${gradientStart} 55%, ${gradientEnd} 100%)`
+              ? `linear-gradient(135deg, ${gradientStart}, ${gradientEnd})`
               : option.swatch;
           return (
             <button
@@ -223,7 +223,11 @@ export function AppAppearanceSettings() {
             className="absolute inset-0 bg-cover bg-center"
             style={{ backgroundImage: `url("${imageUrl}")`, filter: `blur(${blur}px)`, opacity: opacity / 100, transform: 'scale(1.06)' }}
           />
-          <div aria-hidden="true" className="absolute inset-0 bg-dark-bg/45" />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-dark-bg opacity-50"
+            style={{ backgroundImage: 'var(--app-theme-gradient, none)' }}
+          />
           <div className="relative flex h-full flex-col justify-between p-3">
             <span className="self-start rounded-full bg-dark-card/85 px-2.5 py-1 text-xs text-dark-text">
               Так фон выглядит за приложением
