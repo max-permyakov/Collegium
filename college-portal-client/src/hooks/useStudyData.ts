@@ -20,3 +20,24 @@ export function usePerformance() {
   });
 }
 
+export function useAttestation(enabled = true) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ['attestation', user?.id, user?.studentProfile?.studyGroupId, user?.studentProfile?.externalStudentId],
+    enabled: enabled && Boolean(user && (user.hasDiaryLink || user.role === 'Admin')),
+    queryFn: async ({ signal }) => (await gradesApi.getAttestation(signal)).data,
+    staleTime: 10 * 60 * 1000,
+  });
+}
+
+/** Обязательные работы из дневника за диапазон дат (для календаря оценок). */
+export function useRequiredTasks(from: string | null, to: string | null) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ['required-tasks', user?.id, user?.studentProfile?.externalStudentId, from, to],
+    enabled: Boolean(from && to && user && (user.hasDiaryLink || user.role === 'Admin')),
+    queryFn: async ({ signal }) => (await scheduleApi.getRequiredTasks(from!, to!, signal)).data,
+    staleTime: 10 * 60 * 1000,
+  });
+}
+

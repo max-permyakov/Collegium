@@ -7,9 +7,11 @@ import { DiaryRequiredNotice } from '../../components/DiaryRequiredNotice';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/Tabs';
 import { MarkTrendChart } from '../../components/grades/MarkTrendChart';
 import { GradeCalendar, type CalendarDayEntry } from '../../components/grades/GradeCalendar';
-import { usePerformance } from '../../hooks/useStudyData';
+import { AttestationPanel } from '../../components/grades/AttestationPanel';
+import { usePerformance, useRequiredTasks } from '../../hooks/useStudyData';
 import { FunLoader } from '../../components/ambient/FunLoader';
 import { GRADES } from '../../components/ambient/loadPhrases';
 import { Nickname } from '../../components/profile/Nickname';
@@ -18,7 +20,8 @@ import {
   buildDayIndex,
   subjectsWithMarks,
 } from '../../utils/gradeCalendar';
-import { formatMoscowDateTime } from '../../utils/datetime';
+import { buildRequiredTasksByDay, monthDateRange } from '../../utils/requiredTasks';
+import { formatMoscowDateTime, moscowDateISO } from '../../utils/datetime';
 import type { GroupRating } from '../../types';
 
 
@@ -35,6 +38,7 @@ export function GradesPage() {
   // Выбранный предмет — состояние той же страницы: дизайн не меняется,
   // подставляется только график и календарь.
   const [selectedSubject, setSelectedSubject] = useState<string | null>(() => searchParams.get('subject'));
+  const [activeTab, setActiveTab] = useState<'current' | 'final'>('current');
 
   const [rating, setRating] = useState<GroupRating | null>(null);
   const [ratingLoading, setRatingLoading] = useState(false);
@@ -119,6 +123,17 @@ export function GradesPage() {
     return filtered;
   }, [dayIndex, selectedSubject]);
 
+  // Обязательные работы (isRequired) из дневника: дневник рисует их точками,
+  // здесь — явными метками «!» в календаре и «Сдать» в расписании. Грузим
+  // только видимый месяц, чтобы не тянуть из дневника весь учебный год.
+  const [calendarMonth, setCalendarMonth] = useState<string>(() => moscowDateISO().slice(0, 7));
+  const requiredTasksRange = useMemo(() => monthDateRange(calendarMonth), [calendarMonth]);
+  const requiredTasksQuery = useRequiredTasks(requiredTasksRange.from, requiredTasksRange.to);
+  const requiredTasksByDay = useMemo(
+    () => buildRequiredTasksByDay(requiredTasksQuery.data, selectedSubject),
+    [requiredTasksQuery.data, selectedSubject],
+  );
+
   const marksCount = useMemo(
     () => selectedEntry
       ? selectedEntry.daysWithMarks.reduce((sum, s) => sum + s.markValues.length, 0)
@@ -138,49 +153,61 @@ export function GradesPage() {
     );
   }
 
-  if (error && !performance) {
-    return (
-      <Card variant="hover" className="text-center py-12">
-        <div className="text-red-400 mb-4">{error}</div>
-        <Button onClick={() => void performanceQuery.refetch()}>Попробовать снова</Button>
-      </Card>
-    );
-  }
-
   return (
     <div className="space-y-6">
-      {error && <p role="status">{error} Показаны сохранённые данные.</p>}
       {/* Header: big live average + tiny manual refresh icon */}
       <div className="flex items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-dark-text">Оценки</h1>
           <p className="text-dark-textMuted text-sm">
-            {isLoading ? 'Загрузка оценок…' : `Оценок за период: ${marksCount}`}
-            {performanceQuery.dataUpdatedAt > 0 && <> · Обновлено {formatMoscowDateTime(performanceQuery.dataUpdatedAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</>}
-            {selectedEntry && selectedEntry.averageMark != null && (
-              <> · по предмету&nbsp;<span className="text-dark-text font-semibold">{selectedEntry.averageMark.toFixed(2)}</span></>
+            {activeTab === 'final' ? (
+              'Итоговые оценки по курсам и семестрам'
+            ) : (
+              <>
+                {isLoading ? 'Загрузка оценок…' : `Оценок за период: ${marksCount}`}
+                {performanceQuery.dataUpdatedAt > 0 && <> · Обновлено {formatMoscowDateTime(performanceQuery.dataUpdatedAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</>}
+                {selectedEntry && selectedEntry.averageMark != null && (
+                  <> · по предмету&nbsp;<span className="text-dark-text font-semibold">{selectedEntry.averageMark.toFixed(2)}</span></>
+                )}
+              </>
             )}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void handleRefresh()}
-          disabled={isLoading || isRefreshing}
-          className={`w-10 h-10 rounded-full border border-dark-border bg-dark-card flex items-center justify-center text-dark-textMuted hover:text-primary-400 hover:border-primary-500/40 transition-colors ${isRefreshing ? 'animate-spin' : ''}`}
-          title="Обновить средний балл из дневника"
-          aria-label="Обновить средний балл из дневника"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-          </svg>
-        </button>
+        {activeTab === 'current' && (
+          <button
+            type="button"
+            onClick={() => void handleRefresh()}
+            disabled={isLoading || isRefreshing}
+            className={`w-10 h-10 rounded-full border border-dark-border bg-dark-card flex items-center justify-center text-dark-textMuted hover:text-primary-400 hover:border-primary-500/40 transition-colors ${isRefreshing ? 'animate-spin' : ''}`}
+            title="Обновить средний балл из дневника"
+            aria-label="Обновить средний балл из дневника"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </button>
+        )}
       </div>
 
-      {isLoading ? (
-        <FunLoader compact pool={GRADES} label="Загрузка оценок" />
-      ) : (
-        <>
-          {/* Average tall trend chart — общий или по выбранному предмету */}
+      <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as 'current' | 'final')}>
+        <TabsList>
+          <TabsTrigger value="current">Текущие</TabsTrigger>
+          <TabsTrigger value="final">Итоговые</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="current">
+          {error && performance && <p role="status" className="mb-4 text-sm text-dark-textMuted">{error} Показаны сохранённые данные.</p>}
+
+          {error && !performance ? (
+            <Card variant="hover" className="text-center py-12">
+              <div className="text-red-400 mb-4">{error}</div>
+              <Button onClick={() => void performanceQuery.refetch()}>Попробовать снова</Button>
+            </Card>
+          ) : isLoading ? (
+            <FunLoader compact pool={GRADES} label="Загрузка оценок" />
+          ) : (
+            <div className="space-y-6">
+              {/* Average tall trend chart — общий или по выбранному предмету */}
           <Card variant="hover">
             <CardHeader>
               <CardTitle className="flex items-center justify-between gap-2">
@@ -361,7 +388,7 @@ export function GradesPage() {
             <CardHeader>
               <CardTitle className="flex items-center justify-between gap-2">
                 <span>Календарь {selectedEntry ? `— ${selectedEntry.subjectName}` : 'оценок'}</span>
-                <span className="flex items-center gap-2 text-[11px] font-normal text-dark-textMuted">
+                <span className="flex flex-wrap items-center justify-end gap-2 text-[11px] font-normal text-dark-textMuted">
                   <span className="text-emerald-400">5</span>
                   <span className="text-amber-400">4</span>
                   <span className="text-orange-400">3</span>
@@ -372,11 +399,21 @@ export function GradesPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <GradeCalendar dayIndex={subjectDayIndex} />
+              <GradeCalendar
+                dayIndex={subjectDayIndex}
+                requiredTasksByDay={requiredTasksByDay}
+                onMonthChange={setCalendarMonth}
+              />
             </CardContent>
           </Card>
-        </>
-      )}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="final">
+          <AttestationPanel />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

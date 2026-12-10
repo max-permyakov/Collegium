@@ -63,6 +63,29 @@ public class GradesController : ControllerBase
         return Ok(performance);
     }
 
+    [HttpGet("attestation")]
+    public async Task<IActionResult> GetAttestation()
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+            return Unauthorized();
+
+        AttestationDto? attestation;
+        try
+        {
+            attestation = await _gradesService.GetAttestationAsync(userId.Value, HttpContext.RequestAborted);
+        }
+        catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            return StatusCode(502, new { message = "Дневник временно недоступен" });
+        }
+
+        if (attestation == null)
+            return DiaryRequired();
+
+        return Ok(attestation);
+    }
+
     /// <summary>
     /// Manual refresh requested by the student: pulls the diary dashboard again
     /// and persists the new average mark in the database, so group ratings read

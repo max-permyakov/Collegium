@@ -51,6 +51,25 @@ public class ScheduleController : ControllerBase
         return Ok(schedule);
     }
 
+    [HttpGet("tasks")]
+    public async Task<IActionResult> GetRequiredTasks([FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+            return Unauthorized();
+
+        var end = to ?? DateTime.UtcNow.AddHours(3).Date;
+        var start = from ?? end.AddDays(-31);
+        RequiredTasksResponseDto? tasks;
+        try { tasks = await _scheduleService.GetRequiredTasksAsync(userId.Value, start, end, HttpContext.RequestAborted); }
+        catch (HttpRequestException) { return StatusCode(502, new { message = "Дневник временно недоступен" }); }
+
+        if (tasks == null)
+            return NotFound(new { message = "Профиль студента не найден" });
+
+        return Ok(tasks);
+    }
+
     [HttpGet("group/week")]
     [AllowAnonymous]
     public async Task<IActionResult> GetGroupScheduleForWeek([FromQuery] string group, [FromQuery] DateTime? startDate = null)

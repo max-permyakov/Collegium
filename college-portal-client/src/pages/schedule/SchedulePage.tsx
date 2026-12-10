@@ -221,6 +221,11 @@ export function SchedulePage() {
                       day.lessons.map((lesson, i) => {
                         const lessonMarks = lessonMarksMap.get(i) ?? [];
                         const hasAbsence = lessonMarks.some((e) => e.absenceType);
+                        // Обязательная работа без mark: вместо дневниковой «2»
+                        // показываем точку — как в дневнике.
+                        const hasPendingTask = (lesson.gradebook?.tasks ?? []).some(
+                          (task) => task.isRequired && !task.mark?.trim(),
+                        );
                         return (
                           <div key={`${day.date}-${i}`} className="p-3 rounded-xl bg-dark-bg border border-dark-border">
                             <div className="flex items-center gap-2 mb-1">
@@ -230,19 +235,27 @@ export function SchedulePage() {
                             </div>
                             <div className="flex items-start justify-between gap-2">
                               <p className="font-medium text-dark-text line-clamp-1 flex-1 min-w-0">{lesson.name}</p>
-                              {/* Оценки дня по этому предмету цветными цифрами */}
-                              {lessonMarks.length > 0 && (
+                              {/* Оценки дня по этому предмету; вместо «2» за несданную работу — точка */}
+                              {(lessonMarks.length > 0 || hasPendingTask) && (
                                 <span className="flex flex-wrap items-center gap-1 shrink-0 leading-none mt-0.5">
+                                  {hasPendingTask && (
+                                    <span
+                                      className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-red-400"
+                                      title="Есть обязательная работа без оценки"
+                                    />
+                                  )}
                                   {lessonMarks.flatMap((entry, ei) => [
-                                    ...entry.markValues.map((mark, mi) => (
-                                      <span
-                                        key={`m-${ei}-${mi}`}
-                                        className={`text-base font-bold ${markDigitClass(mark)}`}
-                                        title={`${entry.subjectName}: оценка ${getMarkValue(mark)}`}
-                                      >
-                                        {getMarkValue(mark)}
-                                      </span>
-                                    )),
+                                    ...entry.markValues
+                                      .filter((mark) => !(hasPendingTask && mark === 'Two'))
+                                      .map((mark, mi) => (
+                                        <span
+                                          key={`m-${ei}-${mi}`}
+                                          className={`text-base font-bold ${markDigitClass(mark)}`}
+                                          title={`${entry.subjectName}: оценка ${getMarkValue(mark)}`}
+                                        >
+                                          {getMarkValue(mark)}
+                                        </span>
+                                      )),
                                     entry.absenceType && (
                                       <span
                                         key={`a-${ei}`}

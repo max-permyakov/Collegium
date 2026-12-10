@@ -61,6 +61,21 @@ public class GradesService : IGradesService
         return await _gradesProvider.GetPerformanceAsync(studentProfile.ExternalStudentId.Value, ct);
     }
 
+    public async Task<AttestationDto?> GetAttestationAsync(Guid userId, CancellationToken ct = default)
+    {
+        var studentProfile = await _dbContext.StudentProfiles
+            .AsNoTracking()
+            .FirstOrDefaultAsync(sp => sp.UserId == userId, ct);
+
+        if (studentProfile == null || studentProfile.ExternalStudentId == null)
+        {
+            _logger.LogWarning("Student profile or diary link not found for user {UserId}", userId);
+            return null;
+        }
+
+        return await _gradesProvider.GetAttestationAsync(studentProfile.ExternalStudentId.Value, ct);
+    }
+
     public async Task<GradesRefreshResult?> RefreshGradesAsync(Guid userId, CancellationToken ct = default)
     {
         var studentProfile = await _dbContext.StudentProfiles

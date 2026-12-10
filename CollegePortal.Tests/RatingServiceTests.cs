@@ -135,6 +135,9 @@ public class RatingServiceTests : IDisposable
         public Task<PerformanceDto?> GetPerformanceAsync(int studentId, CancellationToken ct = default) =>
             Task.FromResult<PerformanceDto?>(null);
 
+        public Task<AttestationDto> GetAttestationAsync(int studentId, CancellationToken ct = default) =>
+            Task.FromResult(new AttestationDto(Array.Empty<AttestationAcademicYearDto>(), Array.Empty<AttestationSubjectDto>()));
+
         public Task<ScheduleDayDto[]> GetScheduleAsync(int studentId, DateTime startDate, DateTime endDate, CancellationToken ct = default) =>
             Task.FromResult(Array.Empty<ScheduleDayDto>());
 

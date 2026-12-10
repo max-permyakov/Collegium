@@ -43,6 +43,7 @@ public record TaskDto(
     string Topic,
     bool IsRequired,
     string? Condition,
+    string? Mark,
     AttachmentDto[] Attachments
 );
 

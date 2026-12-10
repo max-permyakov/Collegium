@@ -96,6 +96,8 @@ export interface Task {
   topic: string;
   isRequired: boolean;
   condition?: string;
+  /** Оценка за работу (например, 'Five'); пусто/отсутствует — ещё не оценена. */
+  mark?: string | null;
   attachments: Attachment[];
 }
 
@@ -103,6 +105,30 @@ export interface Attachment {
   id: number;
   name: string;
   url: string;
+}
+
+/** Обязательная работа из дневника (gradebook.tasks с isRequired). */
+export interface RequiredTask {
+  id: number;
+  subjectName: string;
+  lessonType: string;
+  /** 'Home' | 'Class' | 'PracticalWork' — тип работы. */
+  type: string;
+  topic: string;
+  condition?: string | null;
+  /** Оценка за работу; если нет — работа ещё не оценена (рисуем точку). */
+  mark?: string | null;
+}
+
+export interface RequiredTaskDay {
+  date: string;
+  tasks: RequiredTask[];
+}
+
+export interface RequiredTasksResponse {
+  startDate: string;
+  endDate: string;
+  days: RequiredTaskDay[];
 }
 
 export interface SubjectGrade {
@@ -138,6 +164,34 @@ export interface DayWithMarks {
   day: string;
   markValues: string[];
   absenceType?: string;
+}
+
+export interface AttestationTerm {
+  isActive: boolean;
+  number: number;
+  id: number;
+}
+
+export interface AttestationAcademicYear {
+  termType: string;
+  terms: AttestationTerm[];
+  number: number;
+  id: number;
+}
+
+export interface AttestationMark {
+  value?: string | null;
+}
+
+export interface AttestationSubject {
+  name: string;
+  marks: Record<string, AttestationMark>;
+  finalMark?: AttestationMark | null;
+}
+
+export interface AttestationResponse {
+  academicYears: AttestationAcademicYear[];
+  subjects: AttestationSubject[];
 }
 
 export interface RatingEntry {

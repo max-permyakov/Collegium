@@ -76,5 +76,6 @@ public class StudyVisibilityTests
         public Task<ScheduleDayDto?> GetScheduleForDayAsync(int studentId, DateTime date, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<SubjectGradeDto[]> GetDashboardAsync(int studentId, CancellationToken ct = default) => throw new HttpRequestException();
         public Task<PerformanceDto?> GetPerformanceAsync(int studentId, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<AttestationDto> GetAttestationAsync(int studentId, CancellationToken ct = default) => throw new NotSupportedException();
     }
 }

@@ -456,6 +456,9 @@ public class DiaryApiClient : IDiaryApiClient
                         t.GetProperty("topic").GetString() ?? "",
                         t.GetProperty("isRequired").GetBoolean(),
                         t.TryGetProperty("condition", out var cond) ? cond.GetString() : null,
+                        t.TryGetProperty("mark", out var mark) && mark.ValueKind == JsonValueKind.String
+                            ? mark.GetString()
+                            : null,
                         t.TryGetProperty("attachments", out var att) 
                             ? att.EnumerateArray().Select(a => new AttachmentDto(
                                 a.GetProperty("id").GetInt32(),
@@ -539,6 +542,99 @@ public class DiaryApiClient : IDiaryApiClient
 
         var json = await response.Content.ReadAsStringAsync(ct);
         return ParsePerformance(json);
+    }
+
+    public async Task<AttestationDto> GetAttestationAsync(int studentId, CancellationToken ct = default)
+    {
+        var response = await SendWithReloginAsync(
+            () => new HttpRequestMessage(HttpMethod.Get, $"/services/students/{studentId}/attestation"),
+            ct);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new HttpRequestException("Get attestation failed", null, response.StatusCode);
+        }
+
+        var json = await response.Content.ReadAsStringAsync(ct);
+        return ParseAttestation(json);
+    }
+
+    private static AttestationDto ParseAttestation(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+
+            var academicYears = Array.Empty<AttestationAcademicYearDto>();
+            if (root.TryGetProperty("academicYears", out var yearsElement)
+                && yearsElement.ValueKind == JsonValueKind.Array)
+            {
+                academicYears = yearsElement.EnumerateArray().Select(year => new AttestationAcademicYearDto(
+                    year.TryGetProperty("termType", out var termType) ? termType.GetString() ?? "" : "",
+                    year.TryGetProperty("terms", out var termsElement)
+                        && termsElement.ValueKind == JsonValueKind.Array
+                        ? termsElement.EnumerateArray().Select(term => new AttestationTermDto(
+                            term.TryGetProperty("isActive", out var isActive) && isActive.ValueKind == JsonValueKind.True,
+                            term.TryGetProperty("number", out var termNumber) && termNumber.TryGetInt32(out var tn) ? tn : 0,
+                            term.TryGetProperty("id", out var termId) && termId.TryGetInt32(out var ti) ? ti : 0
+                        )).ToArray()
+                        : Array.Empty<AttestationTermDto>(),
+                    year.TryGetProperty("number", out var yearNumber) && yearNumber.TryGetInt32(out var yn) ? yn : 0,
+                    year.TryGetProperty("id", out var yearId) && yearId.TryGetInt32(out var yi) ? yi : 0
+                )).ToArray();
+            }
+
+            var subjects = Array.Empty<AttestationSubjectDto>();
+            if (root.TryGetProperty("subjects", out var subjectsElement)
+                && subjectsElement.ValueKind == JsonValueKind.Array)
+            {
+                subjects = subjectsElement.EnumerateArray().Select(subject =>
+                {
+                    var marks = new Dictionary<string, AttestationMarkDto>(StringComparer.Ordinal);
+                    if (subject.TryGetProperty("marks", out var marksElement)
+                        && marksElement.ValueKind == JsonValueKind.Object)
+                    {
+                        foreach (var mark in marksElement.EnumerateObject())
+                        {
+                            marks[mark.Name] = ParseAttestationMark(mark.Value);
+                        }
+                    }
+
+                    return new AttestationSubjectDto(
+                        subject.TryGetProperty("name", out var name) ? name.GetString() ?? "" : "",
+                        marks,
+                        subject.TryGetProperty("finalMark", out var finalMark)
+                            ? ParseAttestationMark(finalMark)
+                            : new AttestationMarkDto(null)
+                    );
+                }).ToArray();
+            }
+
+            return new AttestationDto(academicYears, subjects);
+        }
+        catch (Exception ex)
+        {
+            throw new HttpRequestException("Дневник вернул некорректные итоговые оценки.", ex);
+        }
+    }
+
+    private static AttestationMarkDto ParseAttestationMark(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object
+            || !element.TryGetProperty("value", out var value))
+        {
+            return new AttestationMarkDto(null);
+        }
+
+        var raw = value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString(),
+            JsonValueKind.Number => value.ToString(),
+            _ => null
+        };
+
+        return new AttestationMarkDto(string.IsNullOrWhiteSpace(raw) ? null : raw);
     }
 
     private PerformanceDto? ParsePerformance(string json)

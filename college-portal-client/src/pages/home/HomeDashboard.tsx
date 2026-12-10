@@ -11,7 +11,9 @@ import { Avatar } from '../../components/ui/Avatar';
 import { RoomButton } from '../../components/college/RoomButton';
 import { NewsViewerModal } from '../../components/news/NewsViewerModal';
 import { GradeCalendar } from '../../components/grades/GradeCalendar';
+import { useRequiredTasks } from '../../hooks/useStudyData';
 import { buildDayIndex } from '../../utils/gradeCalendar';
+import { buildRequiredTasksByDay, monthDateRange } from '../../utils/requiredTasks';
 import {
   addDaysISO,
   formatMoscowDate,
@@ -92,6 +94,15 @@ export default function HomeDashboard() {
   );
   // Дневник привязан? Без него оценки доставить нечем (админам привязка не нужна).
   const noDiary = user?.role !== 'Admin' && user?.hasDiaryLink === false;
+
+  // Обязательные работы из дневника для календаря — по видимому месяцу.
+  const [calendarMonth, setCalendarMonth] = useState<string>(() => todayISO.slice(0, 7));
+  const calendarTasksRange = useMemo(() => monthDateRange(calendarMonth), [calendarMonth]);
+  const calendarTasksQuery = useRequiredTasks(calendarTasksRange.from, calendarTasksRange.to);
+  const calendarTasksByDay = useMemo(
+    () => buildRequiredTasksByDay(calendarTasksQuery.data),
+    [calendarTasksQuery.data],
+  );
 
   const loadDashboard = async () => {
     if (!user?.studentProfile) {
@@ -370,8 +381,12 @@ export default function HomeDashboard() {
             </Link>
           </CardHeader>
           <CardContent>
-            {gradeDayIndex.size > 0 ? (
-              <GradeCalendar dayIndex={gradeDayIndex} />
+            {gradeDayIndex.size > 0 || calendarTasksByDay.size > 0 ? (
+              <GradeCalendar
+                dayIndex={gradeDayIndex}
+                requiredTasksByDay={calendarTasksByDay}
+                onMonthChange={setCalendarMonth}
+              />
             ) : noDiary ? (
               <p className="text-dark-textMuted text-center py-8">
                 📔 Без привязки к электронному дневнику мы не можем достать ваши оценки —{' '}

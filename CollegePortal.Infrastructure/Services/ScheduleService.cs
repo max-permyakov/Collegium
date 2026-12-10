@@ -169,6 +169,55 @@ public class ScheduleService : IScheduleService
         return await ToKkepikResponseAsync(snapshot, ct);
     }
 
+    public async Task<RequiredTasksResponseDto?> GetRequiredTasksAsync(Guid userId, DateTime from, DateTime to, CancellationToken ct = default)
+    {
+        var studentProfile = await GetStudentProfileAsync(userId, ct);
+        if (studentProfile == null)
+            return null;
+
+        var start = from.Date;
+        var end = to.Date;
+        if (end < start) (start, end) = (end, start);
+        // Keep the diary request bounded: a full year of lessons is a heavy
+        // payload, and the calendar only needs the visible period.
+        if ((end - start).TotalDays > 180) end = start.AddDays(180);
+
+        var empty = new RequiredTasksResponseDto(start, end, []);
+        if (studentProfile.ExternalStudentId is not > 0)
+            return empty;
+
+        ScheduleDayDto[] days;
+        try
+        {
+            days = await _scheduleProvider.GetScheduleAsync(studentProfile.ExternalStudentId.Value, start, end, ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !ct.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Diary required tasks unavailable");
+            throw;
+        }
+
+        var result = days
+            .Select(day => new RequiredTaskDayDto(
+                day.Date,
+                day.Lessons
+                    .SelectMany(lesson => (lesson.Gradebook?.Tasks ?? [])
+                        .Where(task => task.IsRequired)
+                        .Select(task => new RequiredTaskDto(
+                            task.Id,
+                            lesson.Name,
+                            lesson.Gradebook?.LessonType ?? "",
+                            task.Type,
+                            task.Topic,
+                            task.Condition,
+                            task.Mark)))
+                    .ToArray()))
+            .Where(day => day.Tasks.Length > 0)
+            .ToArray();
+
+        return new RequiredTasksResponseDto(start, end, result);
+    }
+
     private async Task<KkepikScheduleResponseDto> ToKkepikResponseAsync(KkepikSchedule snapshot, CancellationToken ct)
     {
         var lines = await DeserializeLinesAsync(snapshot, ct);
@@ -229,13 +278,29 @@ public class ScheduleService : IScheduleService
             if (lessons.Length > 0)
             {
                 // kkepik — актуальный источник: опубликованные им пары заменяют
-                // данные дневника (включая аудитории).
+                // данные дневника (включая аудитории). При этом задания из
+                // дневника (isRequired) остаются: это домашние/практические
+                // работы, которые студенту всё ещё нужно сдать.
+                var diaryGradebooks = day.Lessons
+                    .Where(lesson => lesson.Gradebook != null)
+                    .GroupBy(lesson => NormalizeSubject(lesson.Name))
+                    .ToDictionary(group => group.Key, group => group.First().Gradebook!);
+                if (diaryGradebooks.Count > 0)
+                {
+                    lessons = lessons.Select(lesson =>
+                        diaryGradebooks.TryGetValue(NormalizeSubject(lesson.Name), out var gradebook)
+                            ? lesson with { Gradebook = gradebook }
+                            : lesson).ToArray();
+                }
+
                 return new ScheduleResponseDto(day.Date, false, day.IsShort, lessons, "kkepik", snapshot.UpdatedAt);
             }
         }
 
         return MapToResponseDto(day);
     }
+
+    private static string NormalizeSubject(string name) => name.Trim().ToLowerInvariant();
 
     private static ScheduleResponseDto MapToResponseDto(ScheduleDayDto day)
     {
