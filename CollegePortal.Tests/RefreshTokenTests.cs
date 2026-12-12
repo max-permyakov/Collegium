@@ -272,6 +272,110 @@ public class RefreshTokenTests : IDisposable
         Assert.Single(results, r => r!.IsPersonalBest);
     }
 
+    [PostgresFact]
+    public async Task SpaceCombatRanksVerifiedStudentsByTheirBestFinishedFlight()
+    {
+        var (first, _) = await SeedSessionAsync();
+        var (second, _) = await SeedSessionAsync();
+        var protection = new EphemeralDataProtectionProvider();
+        var game = new GameService(_dbContext, protection);
+        GameScoreSubmissionRequestDto Flight(Guid id, string inputs) => new("survival",
+            protection.CreateProtector("Collegium.SpaceCombat.v1").Protect(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                UserId = id, Mode = "survival", Seed = 41, StartedAt = DateTime.UtcNow.AddMinutes(-1)
+            })), inputs);
+        var low = Flight(first.Id, "w500,922:1");
+        var high = Flight(first.Id, "w500,200:515,w450,1:1,144:515,358:819,282:210");
+        // A ticket belongs to the account that bought it.
+        Assert.Null(await game.SubmitScoreAsync(second.Id, "space-combat", high));
+        Assert.Equal(50, (await game.SubmitScoreAsync(first.Id, "space-combat", high))?.Score);
+        // A worse flight updates nothing but still reports the standing best.
+        var downgrade = (await game.SubmitScoreAsync(first.Id, "space-combat", low))!;
+        Assert.Equal(50, downgrade.PersonalBest);
+        Assert.False(downgrade.IsPersonalBest);
+        Assert.Equal(20, (await game.SubmitScoreAsync(second.Id, "space-combat", Flight(second.Id, low.Inputs)))?.Score);
+
+        var firstRank = (await game.GetLeaderboardAsync(first.Id, "space-combat", "survival"))!.CurrentUserRank;
+        var secondView = (await game.GetLeaderboardAsync(second.Id, "space-combat", "survival"))!;
+        Assert.True(secondView.CurrentUserRank > firstRank, "a lower score must rank below the better flight");
+
+        await game.SubmitScoreAsync(second.Id, "space-combat", Flight(second.Id, high.Inputs));
+        secondView = (await game.GetLeaderboardAsync(second.Id, "space-combat", "survival"))!;
+        // Equal scores share a place regardless of who reads the board.
+        Assert.Equal(firstRank, secondView.CurrentUserRank);
+        Assert.Equal(secondView.CurrentUserRank, Assert.Single(secondView.Entries, e => e.UserId == second.Id).Rank);
+        Assert.True(Assert.Single(secondView.Entries, e => e.UserId == second.Id).IsCurrentUser);
+    }
+
+    // A diary link has nothing to do with a flight, so it must not hide a
+    // student's result from the Space Combat board.
+    [PostgresFact]
+    public async Task SpaceCombatAdmitsStudentsWithoutADiaryLink()
+    {
+        var (user, _) = await SeedSessionAsync();
+        var protection = new EphemeralDataProtectionProvider();
+        var game = new GameService(_dbContext, protection);
+        Assert.True(await game.CanRankAsync(user.Id, "space-combat"));
+        // The runner's diary requirement lives in the HTTP policy, not here.
+        Assert.True(await game.CanRankAsync(user.Id, "escape"));
+        var flight = new GameScoreSubmissionRequestDto("survival",
+            protection.CreateProtector("Collegium.SpaceCombat.v1").Protect(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                UserId = user.Id, Mode = "survival", Seed = 41, StartedAt = DateTime.UtcNow.AddMinutes(-1)
+            })), "w500,922:1");
+        Assert.Equal(20, (await game.SubmitScoreAsync(user.Id, "space-combat", flight))?.Score);
+        var board = (await game.GetLeaderboardAsync(user.Id, "space-combat", "survival"))!;
+        var row = Assert.Single(board.Entries, e => e.UserId == user.Id);
+        Assert.True(row.IsCurrentUser);
+        Assert.Equal(20, row.Score);
+        Assert.Equal(row.Rank, board.CurrentUserRank);
+        Assert.True(board.TotalPlayers >= 1);
+    }
+
+    [PostgresFact]
+    public async Task SpaceCombatRejectsNonStudentAccounts()
+    {
+        var (user, _) = await SeedSessionAsync();
+        user.Role = "Admin";
+        await _userManager.UpdateAsync(user);
+        var protection = new EphemeralDataProtectionProvider();
+        var game = new GameService(_dbContext, protection);
+        Assert.False(await game.CanRankAsync(user.Id, "space-combat"));
+        var flight = new GameScoreSubmissionRequestDto("survival",
+            protection.CreateProtector("Collegium.SpaceCombat.v1").Protect(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                UserId = user.Id, Mode = "survival", Seed = 41, StartedAt = DateTime.UtcNow.AddMinutes(-1)
+            })), "w500,922:1");
+        Assert.Null(await game.SubmitScoreAsync(user.Id, "space-combat", flight));
+    }
+
+    // Ties share a place, and a player outside the visible page still sees the
+    // same rank as the server assigns to their row.
+    [PostgresFact]
+    public async Task SpaceCombatKeepsTiesAndPersonalRankConsistent()
+    {
+        var (first, _) = await SeedSessionAsync();
+        var (second, _) = await SeedSessionAsync();
+        var protection = new EphemeralDataProtectionProvider();
+        var game = new GameService(_dbContext, protection);
+        GameScoreSubmissionRequestDto Flight(Guid id) => new("survival",
+            protection.CreateProtector("Collegium.SpaceCombat.v1").Protect(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                UserId = id, Mode = "survival", Seed = 41, StartedAt = DateTime.UtcNow.AddMinutes(-1)
+            })), "w500,922:1");
+        Assert.Equal(20, (await game.SubmitScoreAsync(first.Id, "space-combat", Flight(first.Id)))?.Score);
+        Assert.Equal(20, (await game.SubmitScoreAsync(second.Id, "space-combat", Flight(second.Id)))?.Score);
+        // A shared test database can already hold other rows, so each player's
+        // rank is read from their own view instead of assuming top-20 membership.
+        var firstView = (await game.GetLeaderboardAsync(first.Id, "space-combat", "survival"))!;
+        var secondView = (await game.GetLeaderboardAsync(second.Id, "space-combat", "survival"))!;
+        Assert.Equal(20, firstView.CurrentUserBest);
+        Assert.Equal(20, secondView.CurrentUserBest);
+        Assert.Equal(firstView.CurrentUserRank, secondView.CurrentUserRank);
+        Assert.Equal(secondView.CurrentUserRank, Assert.Single(secondView.Entries, e => e.UserId == second.Id).Rank);
+        Assert.True(Assert.Single(secondView.Entries, e => e.UserId == second.Id).IsCurrentUser);
+    }
+
     private sealed class PostgresFactAttribute : FactAttribute
     {
         public PostgresFactAttribute()

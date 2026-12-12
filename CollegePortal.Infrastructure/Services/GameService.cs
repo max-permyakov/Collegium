@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using CollegePortal.Application.DTOs;
 using CollegePortal.Application.Services;
+using CollegePortal.Domain.Entities;
 using CollegePortal.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,6 +12,7 @@ namespace CollegePortal.Infrastructure.Services;
 public class GameService : IGameService
 {
     private readonly IDataProtector _tickets;
+    private readonly IDataProtector _spaceTickets;
     private const int LeaderboardSize = 20;
 
     // Allowed game ids with their game-level modes. Scores and leaderboards
@@ -19,6 +21,7 @@ public class GameService : IGameService
         new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
             ["escape"] = new[] { "physics", "1c" },
+            ["space-combat"] = new[] { "survival" },
         };
 
     private readonly CollegePortalDbContext _dbContext;
@@ -27,57 +30,97 @@ public class GameService : IGameService
     {
         _dbContext = dbContext;
         _tickets = protection.CreateProtector("Collegium.Runner.v1");
+        _spaceTickets = protection.CreateProtector("Collegium.SpaceCombat.v1");
     }
 
-    public Task<GameLeaderboardDto?> GetLeaderboardAsync(Guid userId, string gameId, string mode, CancellationToken ct = default)
+    public async Task<GameLeaderboardDto?> GetLeaderboardAsync(Guid userId, string gameId, string mode, CancellationToken ct = default)
     {
-        if (!IsKnownMode(gameId, mode)) return Task.FromResult<GameLeaderboardDto?>(null);
+        if (!IsKnownMode(gameId, mode)) return null;
 
-        return GetLeaderboardInternalAsync(userId, gameId.ToLowerInvariant(), mode.ToLowerInvariant(), ct);
+        return await GetLeaderboardInternalAsync(userId, gameId.ToLowerInvariant(), mode.ToLowerInvariant(), ct);
     }
 
-    private async Task<GameLeaderboardDto?> GetLeaderboardInternalAsync(Guid userId, string gameId, string mode, CancellationToken ct)
+    public async Task<bool> CanRankAsync(Guid userId, string gameId, CancellationToken ct = default)
     {
-        var entries = await _dbContext.GameScores
-            .AsNoTracking()
-            .Where(s => s.GameId == gameId && s.Mode == mode)
+        if (!Games.ContainsKey(gameId)) return false;
+
+        // Space Combat ranks every active student. A diary link has nothing to
+        // do with a flight, and requiring it hid nearly every result from the
+        // board. The runner keeps its diary requirement, enforced by the
+        // GameParticipant policy on the HTTP surface.
+        if (!gameId.Equals("space-combat", StringComparison.OrdinalIgnoreCase)) return true;
+        return await IsRankedStudentAsync(userId, ct);
+    }
+
+    private async Task<GameLeaderboardDto> GetLeaderboardInternalAsync(Guid userId, string gameId, string mode, CancellationToken ct)
+    {
+        var scores = RankedScores(gameId, mode);
+
+        // Every score above the cut-off is necessarily in the visible page, so a
+        // dense rank can be assigned while reading the ordered page alone.
+        var top = await scores
             .OrderByDescending(s => s.Score)
             .ThenBy(s => s.BestAt).ThenBy(s => s.UserId)
             .Take(LeaderboardSize)
             .Select(s => new { s.UserId, s.User.DisplayName, s.User.NicknameColor, s.Score, s.BestAt })
             .ToListAsync(ct);
 
-        var leaderboardEntries = entries
-            .Select((e, index) => new GameLeaderboardEntryDto(
-                e.UserId,
-                string.IsNullOrWhiteSpace(e.DisplayName) ? "Студент" : e.DisplayName,
-                e.Score,
-                entries.FindIndex(row => row.Score == e.Score) + 1,
-                e.UserId == userId,
-                e.BestAt,
-                e.NicknameColor))
-            .ToArray();
+        int totalPlayers = await scores.CountAsync(ct);
+        var entries = new List<GameLeaderboardEntryDto>(top.Count + 1);
+        foreach (var row in top)
+        {
+            int rank = 1 + entries.Count(e => e.Score > row.Score);
+            entries.Add(new GameLeaderboardEntryDto(
+                row.UserId,
+                DisplayNameOf(row.DisplayName),
+                row.Score,
+                rank,
+                row.UserId == userId,
+                row.BestAt,
+                row.NicknameColor));
+        }
 
         int? currentUserRank = null;
         int? currentUserBest = null;
 
-        var own = await _dbContext.GameScores
-            .AsNoTracking()
-            .Where(s => s.GameId == gameId && s.Mode == mode && s.UserId == userId)
-            .Select(s => new { s.Score })
+        var own = await scores.Where(s => s.UserId == userId)
+            .Select(s => new { s.Score, s.BestAt, s.User.NicknameColor, s.User.DisplayName })
             .FirstOrDefaultAsync(ct);
         if (own != null)
         {
             currentUserBest = own.Score;
-            var higherCount = await _dbContext.GameScores
-                .AsNoTracking()
-                .Where(s => s.GameId == gameId && s.Mode == mode && s.Score > own.Score)
-                .CountAsync(ct);
-            currentUserRank = higherCount + 1;
+            currentUserRank = 1 + await scores.CountAsync(s => s.Score > own.Score, ct);
+
+            // Keep the player in the table even when they are outside the top 20.
+            if (entries.All(e => e.UserId != userId))
+            {
+                entries.Add(new GameLeaderboardEntryDto(
+                    userId,
+                    DisplayNameOf(own.DisplayName),
+                    own.Score,
+                    currentUserRank.Value,
+                    true,
+                    own.BestAt,
+                    own.NicknameColor));
+            }
         }
 
-        return new GameLeaderboardDto(gameId, mode, leaderboardEntries, currentUserRank, currentUserBest);
+        return new GameLeaderboardDto(gameId, mode, entries.ToArray(), currentUserRank, currentUserBest, totalPlayers);
     }
+
+    // Space Combat ranks verified students only. A linked diary is not required:
+    // otherwise everyone without one plays good flights that never reach the board.
+    private IQueryable<GameScore> RankedScores(string gameId, string mode)
+    {
+        var scores = _dbContext.GameScores.AsNoTracking()
+            .Where(s => s.GameId == gameId && s.Mode == mode);
+        if (gameId == "space-combat")
+            scores = scores.Where(s => s.Score > 0 && s.User.Role == "Student" && s.User.IsActive);
+        return scores;
+    }
+
+    private static string DisplayNameOf(string? displayName) =>
+        string.IsNullOrWhiteSpace(displayName) ? "Студент" : displayName;
 
     private sealed record Attempt(Guid UserId, string Mode, int Seed, DateTime StartedAt);
 
@@ -85,23 +128,30 @@ public class GameService : IGameService
     {
         if (!IsKnownMode(gameId, mode)) return null;
         var attempt = new Attempt(userId, mode.ToLowerInvariant(), RandomNumberGenerator.GetInt32(int.MaxValue), DateTime.UtcNow);
-        return new(attempt.Seed, _tickets.Protect(JsonSerializer.Serialize(attempt)));
+        var protector = gameId.Equals("space-combat", StringComparison.OrdinalIgnoreCase) ? _spaceTickets : _tickets;
+        return new(attempt.Seed, protector.Protect(JsonSerializer.Serialize(attempt)));
     }
 
     public async Task<GameScoreSubmissionDto?> SubmitScoreAsync(Guid userId, string gameId, GameScoreSubmissionRequestDto request, CancellationToken ct = default)
     {
-        if (!IsKnownMode(gameId, request.Mode) || request.Inputs is not { Length: > 0 and <= 18000 } ||
+        gameId = gameId.ToLowerInvariant();
+        bool space = gameId == "space-combat";
+        if (!IsKnownMode(gameId, request.Mode) || string.IsNullOrEmpty(request.Inputs) ||
+            request.Inputs.Length > (space ? 3_200_000 : 18_000) ||
             request.Ticket is not { Length: > 0 and <= 2048 }) return null;
         Attempt? attempt;
-        try { attempt = JsonSerializer.Deserialize<Attempt>(_tickets.Unprotect(request.Ticket)); }
+        try { attempt = JsonSerializer.Deserialize<Attempt>((space ? _spaceTickets : _tickets).Unprotect(request.Ticket)); }
         catch (CryptographicException) { return null; }
         var mode = request.Mode.ToLowerInvariant();
         if (attempt == null || attempt.UserId != userId || attempt.Mode != mode) return null;
         var elapsed = DateTime.UtcNow - attempt.StartedAt;
-        if (elapsed.TotalHours > 1 || request.Inputs.Length > elapsed.TotalSeconds * 60 + 3) return null;
-        var score = RunnerReplay.Score(attempt.Seed, request.Inputs, mode);
+        if (elapsed.TotalHours > (space ? 24 : 1) || elapsed < TimeSpan.Zero) return null;
+        int frames = (int)(elapsed.TotalSeconds * 60) + 3;
+        if (!space && request.Inputs.Length > frames) return null;
+        if (!await CanRankAsync(userId, gameId, ct)) return null;
+        var score = space ? SpaceCombatReplay.Score(attempt.Seed, request.Inputs, frames, ct)
+                          : RunnerReplay.Score(attempt.Seed, request.Inputs, mode);
         if (!score.HasValue) return null;
-        gameId = gameId.ToLowerInvariant();
         var changed = await _dbContext.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "GameScores" ("Id","GameId","Mode","UserId","Score","BestAt")
             VALUES ({Guid.NewGuid()},{gameId},{mode},{userId},{score.Value},{DateTime.UtcNow})
@@ -110,8 +160,12 @@ public class GameService : IGameService
             WHERE "GameScores"."Score" < EXCLUDED."Score"
             """, ct);
         var board = await GetLeaderboardInternalAsync(userId, gameId, mode, ct);
-        return new(score.Value, board!.CurrentUserBest!.Value, changed > 0, board.CurrentUserRank);
+        return new(score.Value, board.CurrentUserBest ?? score.Value, changed > 0, board.CurrentUserRank);
     }
+
+    private Task<bool> IsRankedStudentAsync(Guid userId, CancellationToken ct) =>
+        _dbContext.Users.AsNoTracking()
+            .AnyAsync(u => u.Id == userId && u.Role == "Student" && u.IsActive, ct);
 
     private static bool IsKnownMode(string gameId, string mode)
     {

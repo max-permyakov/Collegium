@@ -32,13 +32,32 @@ public class GamesController : ControllerBase
         return Ok(leaderboard);
     }
 
-    [HttpPost("{gameId}/start")]
-    public IActionResult Start(string gameId, [FromQuery] string mode)
+    [HttpGet("{gameId}/eligibility")]
+    public async Task<IActionResult> GetEligibility([FromRoute] string gameId, CancellationToken ct)
     {
         if (GetCurrentUserId() is not Guid userId) return Unauthorized();
+        return Ok(new { canRank = await _gameService.CanRankAsync(userId, gameId, ct) });
+    }
+
+    [HttpPost("{gameId}/start")]
+    public async Task<IActionResult> Start(string gameId, [FromQuery] string mode, CancellationToken ct)
+    {
+        if (GetCurrentUserId() is not Guid userId) return Unauthorized();
+        if (!await _gameService.CanRankAsync(userId, gameId, ct))
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                code = "not_eligible",
+                message = "Результаты этой игры попадают в рейтинг только для студентов."
+            });
         var attempt = _gameService.Start(userId, gameId, mode);
         return attempt is null ? UnknownGame(gameId, mode) : Ok(attempt);
     }
+
+    // Pointer controls can produce a longer replay than the runner's key log.
+    [RequestSizeLimit(3_300_000)]
+    [HttpPost("space-combat/score")]
+    public Task<IActionResult> SubmitSpaceCombatScore([FromBody] GameScoreSubmissionRequestDto request, CancellationToken ct)
+        => SubmitScore("space-combat", request, ct);
 
     [RequestSizeLimit(24576)]
     [HttpPost("{gameId}/score")]
@@ -54,7 +73,7 @@ public class GamesController : ControllerBase
             return BadRequest(new { code = "invalid_request", message = "Некорректные данные результата" });
 
         var result = await _gameService.SubmitScoreAsync(userId.Value, gameId, request, ct);
-        if (result == null) return BadRequest(new { message = "Не удалось подтвердить забег." });
+        if (result == null) return BadRequest(new { message = "Не удалось подтвердить результат игры." });
 
         return Ok(result);
     }

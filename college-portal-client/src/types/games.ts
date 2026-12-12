@@ -12,10 +12,11 @@ export interface GameLeaderboardEntry {
 
 export interface GameLeaderboard {
   gameId: string;
-  mode: GameModeId;
+  mode: GameModeId | 'survival';
   entries: GameLeaderboardEntry[];
   currentUserRank: number | null;
   currentUserBest: number | null;
+  totalPlayers: number;
 }
 
 export interface GameScoreSubmission {

@@ -114,11 +114,18 @@ public static class ServiceCollectionExtensions
             options.AddPolicy("GameParticipant", policy => policy.RequireAuthenticatedUser().RequireAssertion(async context =>
             {
                 if (context.User.IsInRole("Admin")) return true;
-                if (context.Resource is not Microsoft.AspNetCore.Http.HttpContext http ||
+                if (!context.User.IsInRole("Student")) return false;
+                // Space Combat ranks every active student, so a diary link is not
+                // required there. The runner keeps it: the board is advertised as
+                // students-only and a linked diary is the enrolment proof it uses.
+                if (context.Resource is Microsoft.AspNetCore.Http.HttpContext http &&
+                    http.Request.Path.StartsWithSegments("/api/games/space-combat", StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (context.Resource is not Microsoft.AspNetCore.Http.HttpContext request ||
                     !Guid.TryParse(context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId))
                     return false;
-                var db = http.RequestServices.GetRequiredService<CollegePortalDbContext>();
-                return await db.StudentProfiles.AnyAsync(p => p.UserId == userId && p.ExternalStudentId > 0, http.RequestAborted);
+                var db = request.RequestServices.GetRequiredService<CollegePortalDbContext>();
+                return await db.StudentProfiles.AnyAsync(p => p.UserId == userId && p.ExternalStudentId > 0, request.RequestAborted);
             }));
             options.AddPolicy("StudentOnly", policy => policy.RequireRole("Student"));
 

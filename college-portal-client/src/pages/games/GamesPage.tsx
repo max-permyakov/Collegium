@@ -31,6 +31,15 @@ export function GamesPage() {
           <p className="grow text-dark-textMuted">Соберите четыре КепкаCoin в ряд против бота, случайного соперника или друга.</p>
           <Link className="btn btn-primary" to="/games/connect4">Открыть 4 в ряд</Link>
         </article>
+        <article className="card flex flex-col gap-3">
+          <div className="relative flex h-28 items-center overflow-hidden rounded-xl bg-slate-950">
+            <img src="/games/space-combat/interceptor.webp" alt="" className="absolute inset-0 h-full w-full object-cover object-[center_48%] [image-rendering:pixelated]" />
+            <span aria-hidden="true" className="relative pl-5 text-3xl leading-[.82] font-black tracking-tighter text-orange-100 uppercase italic">Space<br /><span className="text-orange-300">Combat</span></span>
+          </div>
+          <h2 className="text-xl font-semibold">Space Combat</h2>
+          <p className="grow text-dark-textMuted">Побеждайте боссов каждой пятой волны и оснащайте корабль щитом, осколками или сквозным лазером.</p>
+          <Link className="btn btn-primary" to="/games/space-combat">Открыть Space Combat</Link>
+        </article>
       </div>
     </div>
   );

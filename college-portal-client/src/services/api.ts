@@ -146,7 +146,9 @@ export const ratingApi = {
 export const gamesApi = {
   getLeaderboard: (gameId: string, mode: string) =>
     api.get<GameLeaderboard>(`/games/${encodeURIComponent(gameId)}/leaderboard`, { params: { mode } }),
-  startRun: (mode: string) => api.post<{ seed: number; ticket: string }>('/games/escape/start', null, { params: { mode } }),
+  canRank: (gameId: string) =>
+    api.get<{ canRank: boolean }>(`/games/${encodeURIComponent(gameId)}/eligibility`),
+  startRun: (mode: string, gameId = 'escape') => api.post<{ seed: number; ticket: string }>(`/games/${encodeURIComponent(gameId)}/start`, null, { params: { mode } }),
   submitScore: (gameId: string, mode: string, ticket: string, inputs: string) =>
     api.post<GameScoreSubmission>(`/games/${encodeURIComponent(gameId)}/score`, { mode, ticket, inputs }),
 };

@@ -70,6 +70,7 @@ const KnowledgeBasePage = lazy(loadKnowledgeBasePage);
 const EscapeGamePage = lazy(loadEscapeGamePage);
 const Word404Page = lazy(loadWord404Page);
 const Connect4Page = lazy(loadConnect4Page);
+const SpaceCombatPage = lazy(() => import('./pages/games/space-combat/SpaceCombatPage'));
 
 // The heavy game engine loads on demand only, everything else is warmed up.
 const queryClient = new QueryClient({
@@ -263,6 +264,7 @@ function AppRoutes() {
         } />
         <Route path="games/word404" element={<Word404Page />} />
         <Route path="games/connect4" element={<Connect4Page />} />
+        <Route path="games/space-combat" element={<SpaceCombatPage />} />
         <Route path="college-info" element={<CollegeInfoPage />} />
         <Route path="college-info/map" element={<CollegeMapPage />} />
         <Route path="college-info/constants" element={<CollegeConstantsPage />} />

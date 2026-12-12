@@ -25,5 +25,6 @@ public record GameLeaderboardDto(
     string Mode,
     GameLeaderboardEntryDto[] Entries,
     int? CurrentUserRank,
-    int? CurrentUserBest
+    int? CurrentUserBest,
+    int TotalPlayers = 0
 );
