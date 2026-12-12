@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>DOOM — Freedoom</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #000;
+    }
+    body {
+      color: #e7e5e4;
+      font-family: 'Courier New', ui-monospace, monospace;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    #canvas {
+      display: none;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      image-rendering: pixelated;
+      background: #000;
+      outline: none;
+      touch-action: none;
+    }
+    .screen {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      padding: 24px;
+      text-align: center;
+      background:
+        radial-gradient(circle at 50% 38%, #3b0d08 0%, #140604 45%, #000 78%),
+        #000;
+    }
+    .screen[hidden] { display: none; }
+    .kicker {
+      margin: 0;
+      font-size: 11px;
+      letter-spacing: .38em;
+      text-transform: uppercase;
+      color: #f87171;
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(44px, 12vw, 92px);
+      line-height: .9;
+      letter-spacing: -.04em;
+      font-weight: 900;
+      font-style: italic;
+      color: #ef4444;
+      text-shadow: 0 0 18px rgba(239, 68, 68, .55), 0 6px 0 #450a0a;
+    }
+    #startButton {
+      min-width: 220px;
+      padding: 14px 30px;
+      border: 1px solid #7f1d1d;
+      border-radius: 4px;
+      background: linear-gradient(#b91c1c, #7f1d1d);
+      color: #fff7ed;
+      font: inherit;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 0 24px rgba(185, 28, 28, .35);
+      transition: filter .15s ease, transform .1s ease;
+    }
+    #startButton:hover { filter: brightness(1.15); }
+    #startButton:active { transform: translateY(1px); }
+    #startButton:focus-visible { outline: 2px solid #fca5a5; outline-offset: 3px; }
+    #startButton:disabled { cursor: wait; filter: grayscale(.4) brightness(.8); }
+    #status {
+      margin: 0;
+      min-height: 1.5em;
+      max-width: 40ch;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #d6d3d1;
+    }
+    #bar {
+      width: min(340px, 78vw);
+      height: 8px;
+      overflow: hidden;
+      border: 1px solid #7f1d1d;
+      background: #1c0b0a;
+    }
+    #bar[hidden] { display: none; }
+    #bar > i {
+      display: block;
+      width: 0;
+      height: 100%;
+      background: linear-gradient(90deg, #b91c1c, #f97316);
+      transition: width .15s ease-out;
+    }
+    #error {
+      display: none;
+      max-width: 42ch;
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.55;
+      color: #fca5a5;
+      white-space: pre-line;
+    }
+    .hint {
+      margin: 0;
+      max-width: 46ch;
+      font-size: 11px;
+      line-height: 1.7;
+      color: #8a817c;
+    }
+    .hint b { color: #d6d3d1; font-weight: 600; }
+    #playHint {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      z-index: 3;
+      transform: translateX(-50%);
+      padding: 8px 14px;
+      border: 1px solid #3f3f46;
+      border-radius: 999px;
+      background: rgba(9, 9, 11, .82);
+      color: #d4d4d8;
+      font-size: 12px;
+      letter-spacing: .04em;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity .4s ease;
+    }
+    #playHint.show { opacity: 1; }
+    #playHint[hidden] { display: none; }
+    #fsButton {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 4;
+      display: none;
+      width: 42px;
+      height: 42px;
+      padding: 0;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(255, 255, 255, .18);
+      border-radius: 8px;
+      background: rgba(9, 9, 11, .62);
+      color: #e7e5e4;
+      cursor: pointer;
+      -webkit-backdrop-filter: blur(4px);
+      backdrop-filter: blur(4px);
+      transition: background .15s ease, border-color .15s ease;
+    }
+    #fsButton img, #fsButton svg { display: block; }
+    #fsButton:hover { background: rgba(24, 24, 27, .85); border-color: rgba(255, 255, 255, .32); }
+    #fsButton:focus-visible { outline: 2px solid #fca5a5; outline-offset: 2px; }
+    #fsButton[hidden] { display: none; }
+    #fsButton.ready { display: flex; }
+  </style>
+</head>
+<body>
+  <div id="startScreen" class="screen">
+    <p class="kicker">Freedoom · Phase 1</p>
+    <h1>DOOM</h1>
+    <button id="startButton" type="button">Играть</button>
+    <p class="hint">
+      После запуска идёт деморолик — нажмите <b>Esc</b> и выберите <b>New Game</b>.<br>
+      Ходьба — <b>WASD</b> или стрелки, огонь — <b>Ctrl</b> или <b>ЛКМ</b>,
+      использовать — <b>Пробел</b>, меню — <b>Esc</b>, справка — <b>F1</b>.<br>
+      При первом запуске скачивается около 10&nbsp;МБ игровых данных.
+    </p>
+  </div>
+
+  <div id="statusScreen" class="screen" hidden>
+    <p class="kicker">DOOM</p>
+    <p id="status">Подготовка…</p>
+    <div id="bar" hidden><i></i></div>
+    <p id="error"></p>
+    <p class="hint" id="statusHint">Первый запуск может занять несколько секунд.</p>
+  </div>
+
+  <div id="playHint" hidden>Клик — мышь и звук · Esc → New Game</div>
+
+  <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+
+  <button id="fsButton" type="button" title="Полный экран (Alt+Enter)" aria-label="Полный экран" aria-pressed="false" hidden>
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+      <path id="fsIcon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+    </svg>
+  </button>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var canvas = document.getElementById('canvas');
+      var startScreen = document.getElementById('startScreen');
+      var statusScreen = document.getElementById('statusScreen');
+      var startButton = document.getElementById('startButton');
+      var statusEl = document.getElementById('status');
+      var statusHint = document.getElementById('statusHint');
+      var barEl = document.getElementById('bar');
+      var barFill = barEl.querySelector('i');
+      var errorEl = document.getElementById('error');
+      var playHint = document.getElementById('playHint');
+      var fsButton = document.getElementById('fsButton');
+      var fsIcon = document.getElementById('fsIcon');
+
+      var BOOTED = false;
+      var RUNNING = false;
+      var CAN_LOCK = true;
+
+      function setStatus(text) {
+        if (!text) return;
+        statusEl.textContent = String(text).replace(/\s*\(\d+\/\d+\)\s*$/, '');
+      }
+
+      function setProgress(value) {
+        if (value === null) {
+          barEl.hidden = true;
+          return;
+        }
+        barEl.hidden = false;
+        barFill.style.width = (Math.max(0, Math.min(1, value)) * 100).toFixed(1) + '%';
+      }
+
+      function showStatus() {
+        startScreen.hidden = true;
+        statusScreen.hidden = false;
+      }
+
+      function fail(message) {
+        console.error('[doom] ' + message);
+        startScreen.hidden = true;
+        statusScreen.hidden = false;
+        statusEl.textContent = 'Не удалось запустить игру';
+        statusHint.textContent = '';
+        setProgress(null);
+        errorEl.style.display = 'block';
+        errorEl.textContent = message + '\n\nПерезагрузите страницу, чтобы попробовать снова.';
+      }
+
+      function fitCanvas() {
+        // The engine keeps its internal resolution; CSS letterboxes it.
+        canvas.style.width = '100%';
+        canvas.style.height = '100%';
+      }
+
+      function showCanvas() {
+        statusScreen.hidden = true;
+        startScreen.hidden = true;
+        canvas.style.display = 'block';
+        RUNNING = true;
+        fitCanvas();
+        canvas.focus();
+        playHint.hidden = false;
+        playHint.classList.add('show');
+        window.setTimeout(function () { playHint.classList.remove('show'); }, 5000);
+
+        if (document.fullscreenEnabled) {
+          fsButton.hidden = false;
+          fsButton.classList.add('ready');
+          updateFullscreenButton();
+        }
+      }
+
+      // ---------------------------------------------------------------- input
+      function attemptPointerLock() {
+        if (document.pointerLockElement === canvas) return true;
+        if (!canvas.requestPointerLock) return false;
+        try {
+          var result = canvas.requestPointerLock();
+          if (result && typeof result.catch === 'function') result.catch(function () {});
+        } catch (error) {
+          return false;
+        }
+        return document.pointerLockElement === canvas;
+      }
+
+      function lockOnKey(event) {
+        if (event.key === 'Escape') return;
+        if (attemptPointerLock()) {
+          document.removeEventListener('keydown', lockOnKey, true);
+          CAN_LOCK = true;
+        }
+      }
+
+      function captureMouse() {
+        if (attemptPointerLock()) return;
+        // Pointer lock needs a user gesture: retry on the next key press.
+        CAN_LOCK = false;
+        document.addEventListener('keydown', lockOnKey, true);
+      }
+
+      canvas.addEventListener('mousedown', function () {
+        playHint.classList.remove('show');
+        if (RUNNING) attemptPointerLock();
+      });
+
+      document.addEventListener('pointerlockchange', function () {
+        if (RUNNING && document.pointerLockElement !== canvas) {
+          CAN_LOCK = false;
+          document.addEventListener('keydown', lockOnKey, true);
+        }
+      });
+
+      window.addEventListener('blur', function () {
+        if (document.pointerLockElement === canvas) document.exitPointerLock();
+      });
+
+      canvas.addEventListener('webglcontextlost', function (event) {
+        event.preventDefault();
+        fail('WebGL-контекст потерян.');
+      }, false);
+
+      // ---------------------------------------------------------- fullscreen
+      var FS_ENTER_ICON = 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5';
+      var FS_EXIT_ICON = 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5';
+
+      function fullscreenElement() {
+        return document.fullscreenElement || document.webkitFullscreenElement || null;
+      }
+
+      function updateFullscreenButton() {
+        var active = fullscreenElement() === document.documentElement;
+        fsIcon.setAttribute('d', active ? FS_EXIT_ICON : FS_ENTER_ICON);
+        fsButton.setAttribute('aria-pressed', active ? 'true' : 'false');
+        fsButton.setAttribute('aria-label', active ? 'Выйти из полного экрана' : 'Полный экран');
+        fsButton.title = active ? 'Выйти из полного экрана (Esc)' : 'Полный экран (Alt+Enter)';
+      }
+
+      function toggleFullscreen() {
+        var root = document.documentElement;
+        try {
+          if (fullscreenElement()) {
+            var exit = document.exitFullscreen || document.webkitExitFullscreen;
+            if (!exit) return;
+            var exiting = exit.call(document);
+            if (exiting && typeof exiting.then === 'function') {
+              exiting.then(function () { canvas.focus(); }, function () {});
+            }
+          } else {
+            var request = root.requestFullscreen || root.webkitRequestFullscreen;
+            if (!request) return;
+            var entering = request.call(root);
+            if (entering && typeof entering.then === 'function') {
+              entering.then(function () { canvas.focus(); }, function () {});
+            }
+          }
+        } catch (error) {
+          // Fullscreen can be refused when the page is embedded without permission.
+        }
+      }
+
+      fsButton.addEventListener('click', function (event) {
+        event.stopPropagation();
+        toggleFullscreen();
+      });
+
+      document.addEventListener('fullscreenchange', updateFullscreenButton);
+      document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
+
+      window.addEventListener('keydown', function (event) {
+        if (event.altKey && (event.key === 'Enter' || event.key === 'NumpadEnter')) {
+          event.preventDefault();
+          toggleFullscreen();
+        }
+      }, true);
+
+      // ------------------------------------------------------------ bootstrap
+      var wadBytes = null;
+
+      function fetchWad() {
+        setStatus('Загрузка игровых данных…');
+        setProgress(0);
+
+        return fetch('freedoom1.wad.gz')
+          .then(function (response) {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            if (!response.body) throw new Error('браузер не поддерживает потоковую загрузку');
+
+            var total = Number(response.headers.get('Content-Length')) || 0;
+            var loaded = 0;
+            var counter = new TransformStream({
+              transform: function (chunk, controller) {
+                loaded += chunk.byteLength;
+                if (total > 0) setProgress(loaded / total);
+                controller.enqueue(chunk);
+              }
+            });
+
+            var stream = response.body.pipeThrough(counter);
+
+            // Some servers (e.g. `vite preview`) mark the .gz file with
+            // Content-Encoding: gzip and let the browser decompress it, while
+            // nginx serves the same file as opaque bytes. Handle both.
+            var encoding = (response.headers.get('Content-Encoding') || '').toLowerCase();
+            if (encoding.indexOf('gzip') === -1) {
+              if (typeof DecompressionStream === 'undefined') {
+                throw new Error('браузер не умеет распаковывать gzip (нужен Chrome 80+, Firefox 113+ или Safari 16.4+)');
+              }
+              stream = stream.pipeThrough(new DecompressionStream('gzip'));
+            }
+
+            return new Response(stream).arrayBuffer();
+          })
+          .then(function (buffer) {
+            setProgress(1);
+            wadBytes = new Uint8Array(buffer);
+          });
+      }
+
+      function injectEngine() {
+        setStatus('Запуск движка…');
+        setProgress(null);
+        statusHint.textContent = 'Инициализация WebAssembly…';
+
+        var Module = {
+          canvas: canvas,
+          arguments: ['-iwad', 'freedoom1.wad'],
+          print: function () { console.log.apply(console, arguments); },
+          printErr: function () { console.error.apply(console, arguments); },
+          setStatus: function (text) { setStatus(text); },
+          monitorRunDependencies: function () {},
+          onRuntimeInitialized: function () {
+            try {
+              var FS = Module.FS || window.FS;
+              FS.writeFile('/freedoom1.wad', wadBytes);
+            } catch (error) {
+              fail('Не удалось записать игровые данные: ' + (error && error.message ? error.message : error));
+            }
+          },
+          hideConsole: showCanvas,
+          showConsole: function () {},
+          captureMouse: captureMouse,
+          winResized: fitCanvas,
+          softExit: function (code) {
+            console.info('[doom] engine exited with code', code);
+            RUNNING = false;
+            canvas.style.display = 'none';
+            statusScreen.hidden = false;
+            statusEl.textContent = 'Игра завершена';
+            statusHint.textContent = 'Обновите страницу, чтобы начать заново.';
+            setProgress(null);
+          }
+        };
+
+        window.Module = Module;
+
+        var script = document.createElement('script');
+        script.src = 'index.js';
+        script.async = true;
+        script.onerror = function () { fail('Не удалось загрузить движок (index.js).'); };
+        document.body.appendChild(script);
+      }
+
+      function boot() {
+        if (BOOTED) return;
+        BOOTED = true;
+        startButton.disabled = true;
+        showStatus();
+        statusHint.textContent = 'Первый запуск может занять несколько секунд.';
+
+        fetchWad()
+          .then(function () {
+            if (!wadBytes) throw new Error('игровые данные пусты');
+            injectEngine();
+          })
+          .catch(function (error) {
+            fail('Не удалось загрузить Freedoom: ' + (error && error.message ? error.message : error) + '.');
+          });
+      }
+
+      startButton.addEventListener('click', boot);
+
+      window.addEventListener('error', function (event) {
+        if (!BOOTED || RUNNING) return;
+        if (event && event.message) fail('Ошибка: ' + event.message);
+      });
+      window.addEventListener('unhandledrejection', function (event) {
+        if (!BOOTED || RUNNING) return;
+        var reason = event && event.reason;
+        fail('Ошибка: ' + ((reason && reason.message) || reason));
+      });
+    })();
+  </script>
+</body>
+</html>

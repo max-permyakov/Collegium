@@ -40,6 +40,15 @@ export function GamesPage() {
           <p className="grow text-dark-textMuted">Побеждайте боссов каждой пятой волны и оснащайте корабль щитом, осколками или сквозным лазером.</p>
           <Link className="btn btn-primary" to="/games/space-combat">Открыть Space Combat</Link>
         </article>
+        <article className="card flex flex-col gap-3">
+          <div aria-hidden="true" className="relative flex h-28 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-red-950 via-stone-950 to-black">
+            <span className="text-4xl font-black italic tracking-tighter text-red-500 [text-shadow:0_0_18px_rgba(239,68,68,.55)]">DOOM</span>
+            <span className="absolute right-3 bottom-2 font-mono text-[10px] tracking-[.3em] text-red-300/80 uppercase">Freedoom</span>
+          </div>
+          <h2 className="text-xl font-semibold">DOOM · Freedoom</h2>
+          <p className="grow text-dark-textMuted">Классический шутер в браузере: свободная кампания Freedoom на движке PrBoom+. Нужны клавиатура и мышь.</p>
+          <Link className="btn btn-primary" to="/games/doom">Играть в DOOM</Link>
+        </article>
       </div>
     </div>
   );

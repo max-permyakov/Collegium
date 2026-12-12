@@ -31,7 +31,7 @@ self.addEventListener('message', (event: ExtendableMessageEvent) => {
 // API и метаданные версии всегда обслуживает сервер.
 const handler = createHandlerBoundToURL('/index.html');
 const navigationRoute = new NavigationRoute(handler, {
-  denylist: [/^\/api\//, /^\/version\.json(?:\?|$)/],
+  denylist: [/^\/api\//, /^\/version\.json(?:\?|$)/, /^\/games\/doom\//],
 });
 registerRoute(navigationRoute);
 
