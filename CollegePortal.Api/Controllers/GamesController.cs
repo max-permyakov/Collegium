@@ -47,7 +47,7 @@ public class GamesController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden, new
             {
                 code = "not_eligible",
-                message = "Результаты этой игры попадают в рейтинг только для студентов."
+                message = "Рейтинг недоступен для этой учётной записи."
             });
         var attempt = _gameService.Start(userId, gameId, mode);
         return attempt is null ? UnknownGame(gameId, mode) : Ok(attempt);

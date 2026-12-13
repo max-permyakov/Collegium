@@ -333,20 +333,32 @@ public class RefreshTokenTests : IDisposable
     }
 
     [PostgresFact]
-    public async Task SpaceCombatRejectsNonStudentAccounts()
+    public async Task SpaceCombatRanksActiveAdminsAndHidesDisabledAccounts()
     {
         var (user, _) = await SeedSessionAsync();
         user.Role = "Admin";
         await _userManager.UpdateAsync(user);
         var protection = new EphemeralDataProtectionProvider();
         var game = new GameService(_dbContext, protection);
-        Assert.False(await game.CanRankAsync(user.Id, "space-combat"));
+        Assert.True(await game.CanRankAsync(user.Id, "space-combat"));
         var flight = new GameScoreSubmissionRequestDto("survival",
             protection.CreateProtector("Collegium.SpaceCombat.v1").Protect(System.Text.Json.JsonSerializer.Serialize(new
             {
-                UserId = user.Id, Mode = "survival", Seed = 41, StartedAt = DateTime.UtcNow.AddMinutes(-1)
-            })), "w500,922:1");
+                UserId = user.Id, Mode = "survival", Seed = 41, StartedAt = DateTime.UtcNow.AddMinutes(-1),
+                ReplayPrefix = SpaceCombatReplay.CurrentPrefix
+            })), "v3,w500,877:1");
+        Assert.Null(await game.SubmitScoreAsync(user.Id, "space-combat", flight with { Inputs = "w500,922:1" }));
+        var saved = await game.SubmitScoreAsync(user.Id, "space-combat", flight);
+        Assert.Equal(20, saved?.Score);
+        var board = (await game.GetLeaderboardAsync(user.Id, "space-combat", "survival"))!;
+        var row = Assert.Single(board.Entries, e => e.IsCurrentUser);
+        Assert.Equal(saved!.Rank, row.Rank);
+        Assert.Equal(row.Rank, board.CurrentUserRank);
+        user.IsActive = false;
+        await _userManager.UpdateAsync(user);
+        Assert.False(await game.CanRankAsync(user.Id, "space-combat"));
         Assert.Null(await game.SubmitScoreAsync(user.Id, "space-combat", flight));
+        Assert.Null((await game.GetLeaderboardAsync(user.Id, "space-combat", "survival"))!.CurrentUserRank);
     }
 
     // Ties share a place, and a player outside the visible page still sees the

@@ -1,5 +1,6 @@
 .sc-page {
-  max-width: 960px;
+  max-width: 1280px;
+  container-type: inline-size;
   margin: 0 auto;
   --sc-cream: #fff0cf;
   --sc-amber: #ffcd8a;
@@ -9,6 +10,21 @@
 }
 .sc-back { color: inherit; opacity: .76; font-size: .88rem; }
 .sc-back:hover { opacity: 1; text-decoration: underline; }
+.sc-nav { display: flex; justify-content: space-between; gap: 8px; }
+.sc-rank-link { font-size: .88rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.sc-results-link { display: inline-block; margin: 12px 0 0 12px; color: var(--sc-amber); font-size: .88rem; }
+.sc-board { container-type: inline-size; min-width: 0; padding: 16px; }
+.sc-local-best { margin-top: 12px; border-left: 3px solid #ffc988; padding: 2px 0 2px 12px; font-size: .85rem; }
+.sc-local-best p { margin: 3px 0 0; color: var(--color-dark-textMuted, #94a3b8); }
+#sc-ranking { scroll-margin-block: 28px; }
+.sc-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
+.sc-arena { container-type: inline-size; }
+@container (min-width: 940px) {
+  .sc-layout { grid-template-columns: minmax(0, 1fr) clamp(302px, 28%, 340px); }
+}
+@container (max-width: 430px) {
+  .sc-rank-date { display: none; }
+}
 .sc-heading, .sc-bar, .sc-actions, .sc-footer, .sc-hull { display: flex; align-items: center; }
 .sc-heading { justify-content: space-between; gap: 12px; margin: 18px 0; }
 .sc-heading h1 { font-size: clamp(1.7rem, 4vw, 2.4rem); line-height: 1.1; font-weight: 850; letter-spacing: -.05em; }
@@ -21,7 +37,7 @@
 .sc-readout small, .sc-dialog small { text-transform: uppercase; color: var(--sc-muted); letter-spacing: .12em; font: 650 .65rem var(--sc-mono); }
 .sc-readout b { font: bold 1.15rem/1.1 var(--sc-mono); letter-spacing: .06em; }
 .sc-readout:nth-child(2) b { color: var(--sc-amber); }
-.sc-hull { gap: 4px; height: 20px; }
+.sc-hull { gap: 3px; height: 20px; max-width: 105px; }
 .sc-hull i { background: #494150; width: 9px; height: 12px; transform: skewX(-15deg); }
 .sc-hull .on { background: #8de0c9; }
 .sc-actions { gap: 5px; margin-left: auto; }
@@ -34,13 +50,15 @@
 .sc-stage canvas:focus { outline: none; }
 .sc-stage--ready canvas { visibility: hidden; }
 .sc-intro { position: absolute; inset: 0; padding: 30px clamp(20px, 5vw, 60px); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; background: linear-gradient(90deg, #0c0c1ba3, transparent 67%); }
-.sc-intro h2 { display: grid; width: fit-content; color: #fff3d8; font: italic 1000 clamp(56px, 7.8vw, 100px)/.79 system-ui, sans-serif; text-transform: uppercase; letter-spacing: -.09em; text-shadow: 0 3px #7f667e, -3px 6px #292036; padding-right: .12em; }
+.sc-intro h2 { display: grid; width: fit-content; color: #fff3d8; font: italic 1000 clamp(56px, 10.5cqw, 100px)/.79 system-ui, sans-serif; text-transform: uppercase; letter-spacing: -.09em; text-shadow: 0 3px #7f667e, -3px 6px #292036; padding-right: .12em; }
 .sc-intro h2 span + span { color: #ffc98c; }
 .sc-intro p { margin: 22px 0; max-width: 29ch; color: #e8dfeb; line-height: 1.45; font-size: .94rem; text-wrap: pretty; }
 .sc-launch { background: var(--sc-amber); color: #292036; padding: 11px 20px; border: 1px solid #ffe4b9; border-radius: 5px; box-shadow: 0 3px #9a6b55; font-weight: 800; cursor: pointer; }
 .sc-launch span { margin-right: 6px; font-size: .8em; }
 .sc-launch:hover { background: #ffe0af; }
 .sc-launch:active { transform: translateY(2px); }
+.sc-alert { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); color: #ffce91; background: #171327d9; padding: 4px 12px; border-radius: 6px; white-space: nowrap; font: bold .76rem var(--sc-mono); pointer-events: none; animation: sc-alert-fade 1.4s forwards; }
+@keyframes sc-alert-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 .sc-combo { position: absolute; right: 12px; bottom: 8px; color: var(--sc-amber); font: bold .8rem var(--sc-mono); pointer-events: none; }
 .sc-shade { position: absolute; inset: 0; display: grid; place-items: center; padding: 14px; background: #090915ac; }
 .sc-dialog { width: min(100%, 380px); max-height: 100%; overflow-y: auto; padding: clamp(16px, 3vw, 28px); background: #1b192a; border: 1px solid #61556d; border-radius: 12px; box-shadow: 0 12px 36px #08071180; }
@@ -62,13 +80,19 @@
 .sc-boss progress { color: inherit; }
 .sc-loadout { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 clamp(12px, 3vw, 26px) 10px; color: #dbcfeb; font: .72rem var(--sc-mono); }
 .sc-loadout:empty { display: none; }
-.sc-footer { gap: 10px; padding: 11px clamp(12px, 3vw, 26px); border-top: 1px solid var(--sc-line); color: var(--sc-muted); font: .74rem var(--sc-mono); }
+.sc-footer { flex-wrap: wrap; gap: 6px 10px; padding: 11px clamp(12px, 3vw, 26px); border-top: 1px solid var(--sc-line); color: var(--sc-muted); font: .74rem var(--sc-mono); }
 .sc-footer span:first-child { color: #b9efdc; }
 .sc-footer i { display: inline-block; background: #93e8c8; width: 6px; height: 6px; margin-right: 3px; }
 .sc-footer strong { margin-left: auto; font-weight: 500; }
 .sc-help { font-size: .84rem; line-height: 1.9; margin: 14px 0; opacity: .84; }
 .sc-help kbd { border: 1px solid currentColor; border-radius: 4px; padding: 1px 5px; font: .76rem var(--sc-mono); }
 @media (max-width: 580px) {
+  .sc-shade { padding: 8px; }
+  .sc-dialog { padding: 12px; }
+  .sc-dialog h2 { margin-bottom: 10px; }
+  .sc-dialog p { margin-bottom: 8px; font-size: .82rem; }
+  .sc-options button { line-height: 1.3; padding: 7px 10px; }
+  .sc-options span { line-height: 1.35; }
   .sc-stage { height: clamp(322px, 53svh, 475px); }
   .sc-stage--ready { background-position: 76% center; }
   .sc-intro { justify-content: flex-end; padding-bottom: 23px; background: linear-gradient(0deg, #0a0a18 0%, #101023d9 24%, transparent 76%); }
@@ -77,7 +101,9 @@
   .sc-heading { margin: 12px 0; }
   .sc-bar { gap: 14px; }
   .sc-readout small { font-size: .58rem; }
-  .sc-hull { gap: 2px; }
+  .sc-hull { gap: 2px; max-width: 56px; flex-wrap: wrap; }
+  .sc-hull:has(i:nth-child(8)) { max-width: 46px; }
+  .sc-hull:has(i:nth-child(8)) i { height: 8px; }
   .sc-hull i { width: 6px; }
   .sc-actions button { min-width: 31px; }
 }

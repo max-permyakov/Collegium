@@ -44,12 +44,9 @@ public class GameService : IGameService
     {
         if (!Games.ContainsKey(gameId)) return false;
 
-        // Space Combat ranks every active student. A diary link has nothing to
-        // do with a flight, and requiring it hid nearly every result from the
-        // board. The runner keeps its diary requirement, enforced by the
-        // GameParticipant policy on the HTTP surface.
+        // Use the same eligibility for tickets, submissions and visible scores.
         if (!gameId.Equals("space-combat", StringComparison.OrdinalIgnoreCase)) return true;
-        return await IsRankedStudentAsync(userId, ct);
+        return await SpacePlayers.AnyAsync(u => u.Id == userId, ct);
     }
 
     private async Task<GameLeaderboardDto> GetLeaderboardInternalAsync(Guid userId, string gameId, string mode, CancellationToken ct)
@@ -108,27 +105,30 @@ public class GameService : IGameService
         return new GameLeaderboardDto(gameId, mode, entries.ToArray(), currentUserRank, currentUserBest, totalPlayers);
     }
 
-    // Space Combat ranks verified students only. A linked diary is not required:
-    // otherwise everyone without one plays good flights that never reach the board.
+    private IQueryable<ApplicationUser> SpacePlayers => _dbContext.Users.AsNoTracking()
+        .Where(u => u.IsActive && (u.Role == "Student" || u.Role == "Admin"));
+
     private IQueryable<GameScore> RankedScores(string gameId, string mode)
     {
         var scores = _dbContext.GameScores.AsNoTracking()
             .Where(s => s.GameId == gameId && s.Mode == mode);
         if (gameId == "space-combat")
-            scores = scores.Where(s => s.Score > 0 && s.User.Role == "Student" && s.User.IsActive);
+            scores = scores.Where(s => s.Score > 0 && SpacePlayers.Any(u => u.Id == s.UserId));
         return scores;
     }
 
     private static string DisplayNameOf(string? displayName) =>
         string.IsNullOrWhiteSpace(displayName) ? "Студент" : displayName;
 
-    private sealed record Attempt(Guid UserId, string Mode, int Seed, DateTime StartedAt);
+    private sealed record Attempt(Guid UserId, string Mode, int Seed, DateTime StartedAt, string? ReplayPrefix = null);
 
     public RunnerStartDto? Start(Guid userId, string gameId, string mode)
     {
         if (!IsKnownMode(gameId, mode)) return null;
-        var attempt = new Attempt(userId, mode.ToLowerInvariant(), RandomNumberGenerator.GetInt32(int.MaxValue), DateTime.UtcNow);
-        var protector = gameId.Equals("space-combat", StringComparison.OrdinalIgnoreCase) ? _spaceTickets : _tickets;
+        bool space = gameId.Equals("space-combat", StringComparison.OrdinalIgnoreCase);
+        var attempt = new Attempt(userId, mode.ToLowerInvariant(), RandomNumberGenerator.GetInt32(int.MaxValue),
+            DateTime.UtcNow, space ? SpaceCombatReplay.CurrentPrefix : null);
+        var protector = space ? _spaceTickets : _tickets;
         return new(attempt.Seed, protector.Protect(JsonSerializer.Serialize(attempt)));
     }
 
@@ -144,6 +144,9 @@ public class GameService : IGameService
         catch (CryptographicException) { return null; }
         var mode = request.Mode.ToLowerInvariant();
         if (attempt == null || attempt.UserId != userId || attempt.Mode != mode) return null;
+        // Existing tickets can finish with the old rules. New attempts use the current balance.
+        if (space && attempt.ReplayPrefix != null && !request.Inputs.StartsWith(attempt.ReplayPrefix, StringComparison.Ordinal))
+            return null;
         var elapsed = DateTime.UtcNow - attempt.StartedAt;
         if (elapsed.TotalHours > (space ? 24 : 1) || elapsed < TimeSpan.Zero) return null;
         int frames = (int)(elapsed.TotalSeconds * 60) + 3;
@@ -162,10 +165,6 @@ public class GameService : IGameService
         var board = await GetLeaderboardInternalAsync(userId, gameId, mode, ct);
         return new(score.Value, board.CurrentUserBest ?? score.Value, changed > 0, board.CurrentUserRank);
     }
-
-    private Task<bool> IsRankedStudentAsync(Guid userId, CancellationToken ct) =>
-        _dbContext.Users.AsNoTracking()
-            .AnyAsync(u => u.Id == userId && u.Role == "Student" && u.IsActive, ct);
 
     private static bool IsKnownMode(string gameId, string mode)
     {

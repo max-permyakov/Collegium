@@ -6,7 +6,7 @@ export class FlightReplay {
   private frames = 0;
 
   constructor(width: number) {
-    this.commands = ['w' + width];
+    this.commands = ['v3', 'w' + width];
   }
 
   tick(input: number) {
