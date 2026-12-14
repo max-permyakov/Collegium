@@ -20,6 +20,17 @@ export function usePerformance() {
   });
 }
 
+export function useStudyHours() {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ['study-hours', user?.id, user?.studentProfile?.studyGroupId, user?.studentProfile?.externalStudentId],
+    enabled: Boolean(user && (user.hasDiaryLink || user.role === 'Admin')),
+    queryFn: async ({ signal }) => (await gradesApi.getStudyHours(signal)).data,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+}
+
 export function useAttestation(enabled = true) {
   const { user } = useAuth();
   return useQuery({

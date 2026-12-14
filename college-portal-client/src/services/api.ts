@@ -1,6 +1,7 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import type { MarketCategory, MarketListing, MarketPageResult, MarketReviews } from '../types/market';
 import type { TeacherReviews } from '../types/college';
+import type { StudyHoursResponse } from '../types';
 import type { LoginRequest, ScheduleDay, WeekScheduleResponse, KkepikScheduleResponse, GradesResponse, PerformanceResponse, AttestationResponse, RequiredTasksResponse, AnnouncementListItem, Announcement, CreateAnnouncementDto, UpdateAnnouncementDto, NewsCommentDto, AchievementDto, User, AdminUsersPageDto, StatisticsDto, AuditLogDto, ProfileDto, PublicProfileDto, ClubListDto, ClubDetailDto, ClubMessageDto, CreateClubDto, UpdateClubDto, ClubSearchResultDto, CollegeCatalog, CollegeFreeAudiences, CollegeScheduleSearchResult, CollegeTeacher, CollegeMapDto, BuildingDto, DisciplineDto, MapSearchResultDto, AuditoriumDto, CreateBuildingDto, UpdateBuildingDto, CreateAuditoriumDto, UpdateAuditoriumDto, Permission, AdminPermissionsDto, GroupRating, RatingParticipation, GameLeaderboard, GameScoreSubmission, AppNotification, AppNotificationType, NotificationPreference, ChatDto, ChatListItemDto, ChatMessageDto, ChatPresenceDto, ChatSearchResultDto, ChatUploadDto, ChatUploadKind, ChatAttachmentKind, DiaryCredentialsDto, ReferralSummaryDto, ShopResponseDto, PurchaseResultDto, ClaimReferralResultDto, ReferralCodeValidationDto, NicknameColorResultDto, SetCosmeticsRequest, CosmeticsResultDto, ChatBackgroundDto, SetChatBackgroundRequest, ChatBackgroundResultDto, AppAppearanceDto, SetAppAppearanceRequest, AppAppearanceResultDto, AdminReferralDashboardDto, AdminGrantCoinsResultDto, Word404StateDto, Word404LeaderboardDto, Word404WordDto, CreateWord404WordDto, UpdateWord404WordDto, Word404AdminStatsDto, Connect4GameStateDto, Connect4LobbyDto, Connect4QueueStateDto, KnowledgeFileCategory, KnowledgeOverviewDto, KnowledgeFilesResponseDto, KnowledgeUploadResultDto, KnowledgeFoldersResponseDto, KnowledgeFolderResultDto } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5221/api' : '/api');
@@ -126,6 +127,7 @@ export const scheduleApi = {
 };
 
 export const gradesApi = {
+  getStudyHours: (signal?: AbortSignal) => api.get<StudyHoursResponse>('/grades/hours', { signal, timeout: 60000 }),
   getGrades: () => api.get<GradesResponse>('/grades'),
   getPerformance: (signal?: AbortSignal) => api.get<PerformanceResponse>('/grades/performance', { signal }),
   getAttestation: (signal?: AbortSignal) => api.get<AttestationResponse>('/grades/attestation', { signal }),

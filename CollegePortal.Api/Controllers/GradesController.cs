@@ -63,6 +63,24 @@ public class GradesController : ControllerBase
         return Ok(performance);
     }
 
+    [HttpGet("hours")]
+    public async Task<IActionResult> GetStudyHours(CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue)
+            return Unauthorized();
+
+        try
+        {
+            var hours = await _gradesService.GetStudyHoursAsync(userId.Value, ct);
+            return hours == null ? DiaryRequired() : Ok(hours);
+        }
+        catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !ct.IsCancellationRequested)
+        {
+            return StatusCode(502, new { message = "Дневник временно недоступен" });
+        }
+    }
+
     [HttpGet("attestation")]
     public async Task<IActionResult> GetAttestation()
     {

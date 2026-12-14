@@ -59,6 +59,8 @@ public record SubjectGradeDto(
     double Mark
 );
 
+public record CurriculumSubjectDto(string Name, string Index, int Hours, bool HasFinalMark);
+
 public record PerformanceDto(
     MonthWithDaysDto[] MonthsWithDays,
     SubjectPerformanceDto[] Subjects

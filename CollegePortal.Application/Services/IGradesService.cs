@@ -7,6 +7,7 @@ public interface IGradesService
     Task<GradesResponseDto?> GetGradesAsync(Guid userId, CancellationToken ct = default);
     Task<PerformanceDto?> GetPerformanceAsync(Guid userId, CancellationToken ct = default);
     Task<AttestationDto?> GetAttestationAsync(Guid userId, CancellationToken ct = default);
+    Task<StudyHoursDto?> GetStudyHoursAsync(Guid userId, CancellationToken ct = default);
 
     /// <summary>
     /// Re-fetches the diary dashboard and stores the resulting average mark in

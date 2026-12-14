@@ -62,7 +62,7 @@ public class StudyVisibilityTests
         Assert.True(week!.DiaryUnavailable);
         Assert.Equal(fresh.DiaryUpdatedAt, week.DiaryUpdatedAt);
         Assert.Equal(new[] { "diary", "kkepik" }, week.Days.Select(d => d.Source));
-        var grades = new GradesService(provider, db, NullLogger<GradesService>.Instance);
+        var grades = new GradesService(provider, provider, db, NullLogger<GradesService>.Instance);
         await grades.RefreshGradesAsync(user.Id);
         Assert.Equal(4.5m, profile.AverageMark);
         Assert.Null(profile.GradesCachedAt);
@@ -77,5 +77,6 @@ public class StudyVisibilityTests
         public Task<SubjectGradeDto[]> GetDashboardAsync(int studentId, CancellationToken ct = default) => throw new HttpRequestException();
         public Task<PerformanceDto?> GetPerformanceAsync(int studentId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<AttestationDto> GetAttestationAsync(int studentId, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<CurriculumSubjectDto[]> GetCurriculumAsync(int studentId, CancellationToken ct = default) => throw new NotSupportedException();
     }
 }

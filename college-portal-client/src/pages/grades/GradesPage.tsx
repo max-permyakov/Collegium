@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/Ta
 import { MarkTrendChart } from '../../components/grades/MarkTrendChart';
 import { GradeCalendar, type CalendarDayEntry } from '../../components/grades/GradeCalendar';
 import { AttestationPanel } from '../../components/grades/AttestationPanel';
+import { StudyHoursPanel } from '../../components/grades/StudyHoursPanel';
 import { usePerformance, useRequiredTasks } from '../../hooks/useStudyData';
 import { FunLoader } from '../../components/ambient/FunLoader';
 import { GRADES } from '../../components/ambient/loadPhrases';
@@ -38,7 +39,7 @@ export function GradesPage() {
   // Выбранный предмет — состояние той же страницы: дизайн не меняется,
   // подставляется только график и календарь.
   const [selectedSubject, setSelectedSubject] = useState<string | null>(() => searchParams.get('subject'));
-  const [activeTab, setActiveTab] = useState<'current' | 'final'>('current');
+  const [activeTab, setActiveTab] = useState('current');
 
   const [rating, setRating] = useState<GroupRating | null>(null);
   const [ratingLoading, setRatingLoading] = useState(false);
@@ -160,7 +161,9 @@ export function GradesPage() {
         <div>
           <h1 className="text-2xl font-bold text-dark-text">Оценки</h1>
           <p className="text-dark-textMuted text-sm">
-            {activeTab === 'final' ? (
+            {activeTab === 'hours' ? (
+              'Часы и пары по текущим дисциплинам'
+            ) : activeTab === 'final' ? (
               'Итоговые оценки по курсам и семестрам'
             ) : (
               <>
@@ -189,10 +192,11 @@ export function GradesPage() {
         )}
       </div>
 
-      <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as 'current' | 'final')}>
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
           <TabsTrigger value="current">Текущие</TabsTrigger>
           <TabsTrigger value="final">Итоговые</TabsTrigger>
+          <TabsTrigger value="hours">Часы</TabsTrigger>
         </TabsList>
 
         <TabsContent value="current">
@@ -412,6 +416,10 @@ export function GradesPage() {
 
         <TabsContent value="final">
           <AttestationPanel />
+        </TabsContent>
+
+        <TabsContent value="hours">
+          <StudyHoursPanel />
         </TabsContent>
       </Tabs>
     </div>

@@ -141,6 +141,20 @@ export interface GradesResponse {
   subjects: SubjectGrade[];
 }
 
+export interface StudyHoursResponse {
+  from: string;
+  to: string;
+  subjects: {
+    subjectName: string;
+    subjectIndex: string | null;
+    totalHours: number | null;
+    totalPairs: number | null;
+    completedPairs: number;
+    remainingPairs: number | null;
+    isEstimated: boolean;
+  }[];
+}
+
 export interface PerformanceResponse {
   monthsWithDays: MonthWithDays[];
   subjects: SubjectPerformance[];

@@ -1,6 +1,5 @@
 using CollegePortal.Application.DTOs;
 using CollegePortal.Application.Services;
-using CollegePortal.Domain.Entities;
 using CollegePortal.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -10,15 +9,18 @@ namespace CollegePortal.Infrastructure.Services;
 public class GradesService : IGradesService
 {
     private readonly IGradesProvider _gradesProvider;
+    private readonly IScheduleProvider _scheduleProvider;
     private readonly CollegePortalDbContext _dbContext;
     private readonly ILogger<GradesService> _logger;
 
     public GradesService(
         IGradesProvider gradesProvider,
+        IScheduleProvider scheduleProvider,
         CollegePortalDbContext dbContext,
         ILogger<GradesService> logger)
     {
         _gradesProvider = gradesProvider;
+        _scheduleProvider = scheduleProvider;
         _dbContext = dbContext;
         _logger = logger;
     }
@@ -74,6 +76,25 @@ public class GradesService : IGradesService
         }
 
         return await _gradesProvider.GetAttestationAsync(studentProfile.ExternalStudentId.Value, ct);
+    }
+
+    public async Task<StudyHoursDto?> GetStudyHoursAsync(Guid userId, CancellationToken ct = default)
+    {
+        var studentId = await _dbContext.StudentProfiles
+            .Where(sp => sp.UserId == userId)
+            .Select(sp => sp.ExternalStudentId)
+            .FirstOrDefaultAsync(ct);
+        if (studentId is not > 0) return null;
+
+        var performance = await _gradesProvider.GetPerformanceAsync(studentId.Value, ct)
+            ?? throw new HttpRequestException("Дневник не вернул текущие дисциплины.");
+        var now = DateTime.UtcNow.AddHours(3);
+        var (start, end) = StudyHoursCalculator.Semester(now);
+        if (performance.Subjects.Length == 0) return new(DateOnly.FromDateTime(start), DateOnly.FromDateTime(end), []);
+
+        var plan = await _gradesProvider.GetCurriculumAsync(studentId.Value, ct);
+        var days = await _scheduleProvider.GetScheduleAsync(studentId.Value, start, end, ct);
+        return StudyHoursCalculator.Calculate(performance.Subjects, plan, days, now);
     }
 
     public async Task<GradesRefreshResult?> RefreshGradesAsync(Guid userId, CancellationToken ct = default)

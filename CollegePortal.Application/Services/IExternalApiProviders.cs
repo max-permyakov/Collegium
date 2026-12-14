@@ -13,6 +13,7 @@ public interface IGradesProvider
     Task<SubjectGradeDto[]> GetDashboardAsync(int studentId, CancellationToken ct = default);
     Task<PerformanceDto?> GetPerformanceAsync(int studentId, CancellationToken ct = default);
     Task<AttestationDto> GetAttestationAsync(int studentId, CancellationToken ct = default);
+    Task<CurriculumSubjectDto[]> GetCurriculumAsync(int studentId, CancellationToken ct = default);
 }
 
 public interface IDiaryApiClient : IScheduleProvider, IGradesProvider

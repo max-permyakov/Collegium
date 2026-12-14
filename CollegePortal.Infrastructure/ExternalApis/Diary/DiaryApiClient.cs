@@ -544,6 +544,66 @@ public class DiaryApiClient : IDiaryApiClient
         return ParsePerformance(json);
     }
 
+    public async Task<CurriculumSubjectDto[]> GetCurriculumAsync(int studentId, CancellationToken ct = default)
+    {
+        using var response = await SendWithReloginAsync(
+            () => new HttpRequestMessage(HttpMethod.Get, $"/services/reports/curator/final-summary/student/{studentId}"),
+            ct);
+        response.EnsureSuccessStatusCode();
+        return ParseCurriculum(await response.Content.ReadAsStringAsync(ct));
+    }
+
+    internal static CurriculumSubjectDto[] ParseCurriculum(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            // Одно название может встречаться в нескольких циклах с разным объёмом часов.
+            var graded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (root.TryGetProperty("students", out var students) && students.ValueKind == JsonValueKind.Array
+                && students.GetArrayLength() == 1)
+            {
+                foreach (var section in students[0].EnumerateObject())
+                {
+                    if (!section.Name.EndsWith("Marks", StringComparison.Ordinal) || section.Value.ValueKind != JsonValueKind.Array)
+                        continue;
+                    foreach (var item in section.Value.EnumerateArray())
+                    {
+                        if (item.TryGetProperty("mark", out var mark) && !string.IsNullOrWhiteSpace(mark.ToString())
+                            && item.TryGetProperty("subjectIndex", out var index))
+                            graded.Add(index.ToString().Trim());
+                    }
+                }
+            }
+
+            var result = new List<CurriculumSubjectDto>();
+            bool hasPlan = false;
+            foreach (var key in new[] { "disciplines", "profModules", "educationPractices", "industrialPractices", "courseWorks" })
+            {
+                if (!root.TryGetProperty(key, out var section) || section.ValueKind != JsonValueKind.Array)
+                    continue;
+                hasPlan = true;
+                foreach (var item in section.EnumerateArray())
+                {
+                    if (item.TryGetProperty("isExam", out var exam) && exam.ValueKind == JsonValueKind.True
+                        || !item.TryGetProperty("subjectMaxHours", out var max) || !int.TryParse(max.ToString(), out var hours) || hours <= 0
+                        || !item.TryGetProperty("subjectName", out var name) || string.IsNullOrWhiteSpace(name.GetString()))
+                        continue;
+
+                    var index = item.TryGetProperty("subjectIndex", out var code) ? code.ToString().Trim() : "";
+                    result.Add(new(name.GetString()!.Trim(), index, hours, graded.Contains(index)));
+                }
+            }
+            if (!hasPlan) throw new JsonException();
+            return result.ToArray();
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            throw new HttpRequestException("Дневник вернул некорректный учебный план.", ex);
+        }
+    }
+
     public async Task<AttestationDto> GetAttestationAsync(int studentId, CancellationToken ct = default)
     {
         var response = await SendWithReloginAsync(
@@ -669,7 +729,7 @@ public class DiaryApiClient : IDiaryApiClient
                             d.TryGetProperty("absenceType", out var abs) ? abs.GetString() : null
                         )).ToArray()
                         : Array.Empty<DayWithMarksDto>(),
-                    s.TryGetProperty("averageMark", out var avg) ? avg.GetDouble() : 0
+                    s.TryGetProperty("averageMark", out var avg) && avg.ValueKind == JsonValueKind.Number ? avg.GetDouble() : 0
                 )).ToArray();
             }
 
